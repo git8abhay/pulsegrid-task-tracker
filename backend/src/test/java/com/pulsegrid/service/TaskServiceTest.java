@@ -23,13 +23,18 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
+import com.pulsegrid.security.UserPrincipal;
 import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -72,6 +77,11 @@ class TaskServiceTest {
 
     @InjectMocks
     private TaskService taskService;
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void createTaskAllocatesSequentialKeyStartsInBacklogAndLogsCreatedAndAssigned() {
@@ -162,7 +172,7 @@ class TaskServiceTest {
                 .status(TaskStatus.BACKLOG)
                 .dueDate(LocalDate.of(2026, 12, 10))
                 .build();
-        User actor = User.builder().id(actorId).fullName("Alex").role(Role.MEMBER).build();
+        User actor = User.builder().id(actorId).fullName("Alex").role(Role.MANAGER).build();
         User oldMember = User.builder().id(oldMemberId).fullName("Old User").role(Role.MEMBER).build();
         User newMember = User.builder().id(newMemberId).fullName("New User").role(Role.MEMBER).build();
 
@@ -221,5 +231,127 @@ class TaskServiceTest {
         var result = taskService.addComment(taskId, "  Looks good  ", actorId);
         assertThat(result.eventType()).isEqualTo(ActivityEventType.COMMENT);
         assertThat(result.commentText()).isEqualTo("Looks good");
+    }
+
+    @Test
+    void updateTaskRejectsMemberModifyingDueDateOrAssignees() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID otherMemberId = UUID.randomUUID();
+
+        Project project = Project.builder().id(projectId).projectKey("OPS").name("Ops").build();
+        Task task = Task.builder()
+                .id(taskId)
+                .taskKey("OPS-2")
+                .project(project)
+                .title("Title")
+                .priority(TaskPriority.MEDIUM)
+                .status(TaskStatus.IN_PROGRESS)
+                .dueDate(LocalDate.of(2026, 12, 10))
+                .build();
+        User member = User.builder().id(memberId).fullName("Priya").role(Role.MEMBER).build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));
+        when(userRepository.findById(memberId)).thenReturn(Optional.of(member));
+        when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> taskService.updateTask(
+                taskId,
+                new UpdateTaskRequest("Title", null, TaskPriority.MEDIUM, LocalDate.of(2026, 12, 20), TaskStatus.IN_PROGRESS, List.of()),
+                memberId
+        ))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Only managers can assign tasks or modify due dates");
+
+        assertThatThrownBy(() -> taskService.updateTask(
+                taskId,
+                new UpdateTaskRequest("Title", null, TaskPriority.MEDIUM, LocalDate.of(2026, 12, 10), TaskStatus.IN_PROGRESS, List.of(otherMemberId)),
+                memberId
+        ))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Only managers can assign tasks or modify due dates");
+    }
+
+    @Test
+    void updateTaskAllowsMemberStatusTransitionSetsAndClearsCompletedAt() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+
+        Project project = Project.builder().id(projectId).projectKey("OPS").name("Ops").build();
+        Task task = Task.builder()
+                .id(taskId)
+                .taskKey("OPS-3")
+                .project(project)
+                .title("Ship feature")
+                .priority(TaskPriority.HIGH)
+                .status(TaskStatus.IN_REVIEW)
+                .dueDate(LocalDate.of(2026, 12, 10))
+                .build();
+        User member = User.builder().id(memberId).email("priya@pg.dev").passwordHash("h").fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+        TaskAssignee assignment = TaskAssignee.builder()
+                .id(new TaskAssigneeId(taskId, memberId))
+                .task(task)
+                .user(member)
+                .build();
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));
+        when(userRepository.findById(memberId)).thenReturn(Optional.of(member));
+        when(taskDependencyRepository.findByTaskIdWithBlockingTask(taskId)).thenReturn(List.of());
+        when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(assignment));
+        when(taskRepository.save(task)).thenReturn(task);
+
+        taskService.updateTask(
+                taskId,
+                new UpdateTaskRequest("Ship feature", null, TaskPriority.HIGH, LocalDate.of(2026, 12, 10), TaskStatus.DONE, List.of(memberId)),
+                memberId
+        );
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.DONE);
+        assertThat(task.getCompletedAt()).isNotNull();
+
+        taskService.updateTask(
+                taskId,
+                new UpdateTaskRequest("Ship feature", null, TaskPriority.HIGH, LocalDate.of(2026, 12, 10), TaskStatus.IN_PROGRESS, List.of(memberId)),
+                memberId
+        );
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(task.getCompletedAt()).isNull();
+    }
+
+    @Test
+    void createTaskAttributesActorFromSecurityContextNeverAssignee() {
+        UUID projectId = UUID.randomUUID();
+        UUID managerId = UUID.randomUUID();
+        UUID assigneeId = UUID.randomUUID();
+
+        Project project = Project.builder().id(projectId).projectKey("FIN").name("FinTech").taskSequence(0).build();
+        User manager = User.builder().id(managerId).email("mgr@pg.dev").passwordHash("h").fullName("Aarav Mehta").role(Role.MANAGER).avatarColor("#4F46E5").build();
+        User priya = User.builder().id(assigneeId).email("priya@pg.dev").passwordHash("h").fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+
+        UserPrincipal principal = UserPrincipal.from(manager);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities())
+        );
+
+        when(projectRepository.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(userRepository.findById(managerId)).thenReturn(Optional.of(manager));
+        when(userRepository.findById(assigneeId)).thenReturn(Optional.of(priya));
+        when(projectMemberRepository.existsByIdProjectIdAndIdUserId(projectId, assigneeId)).thenReturn(true);
+        when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> {
+            Task t = invocation.getArgument(0);
+            t.setId(UUID.randomUUID());
+            return t;
+        });
+
+        // Pass assigneeId as fallback actorId to verify SecurityContextHolder strictly wins
+        taskService.createTask(
+                projectId,
+                new CreateTaskRequest("Audit task", null, TaskPriority.MEDIUM, null, List.of(assigneeId)),
+                assigneeId
+        );
+
+        verify(activityLogger).logCreated(any(Task.class), org.mockito.ArgumentMatchers.eq(manager));
+        verify(activityLogger).logAssigned(any(Task.class), org.mockito.ArgumentMatchers.eq(manager), org.mockito.ArgumentMatchers.eq(priya));
     }
 }

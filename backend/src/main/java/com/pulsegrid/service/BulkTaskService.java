@@ -1,11 +1,14 @@
 package com.pulsegrid.service;
 
+import com.pulsegrid.domain.enums.Role;
+import com.pulsegrid.dto.task.BulkTaskAction;
 import com.pulsegrid.dto.task.BulkTaskItemResult;
 import com.pulsegrid.dto.task.BulkTaskRequest;
 import com.pulsegrid.dto.task.BulkTaskResponse;
 import com.pulsegrid.exception.DomainRuleException;
 import com.pulsegrid.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -24,6 +27,9 @@ public class BulkTaskService {
     private final BulkTaskItemProcessor bulkTaskItemProcessor;
 
     public BulkTaskResponse executeBulk(BulkTaskRequest request, UserPrincipal principal) {
+        if (principal.getRole() != Role.MANAGER && request.action() != BulkTaskAction.CHANGE_STATUS) {
+            throw new AccessDeniedException("Only managers can assign tasks or modify due dates");
+        }
         validateRequestParameters(request);
 
         Set<UUID> uniqueTaskIds = new LinkedHashSet<>(request.taskIds());

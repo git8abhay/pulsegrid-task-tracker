@@ -24,8 +24,10 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
+import com.pulsegrid.security.UserPrincipal;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -77,7 +80,7 @@ public class TaskService {
     public TaskDto createTask(UUID projectId, CreateTaskRequest request, UUID actorId) {
         Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project not found: " + projectId));
-        User actor = findUserOrThrow(actorId);
+        User actor = resolveAuthenticatedActor(actorId);
 
         String taskKey = project.allocateNextTaskKey();
         projectRepository.save(project);
@@ -112,11 +115,27 @@ public class TaskService {
     @Transactional
     public TaskDto updateTask(UUID taskId, UpdateTaskRequest request, UUID actorId) {
         Task task = findTaskOrThrow(taskId);
-        User actor = findUserOrThrow(actorId);
+        User actor = resolveAuthenticatedActor(actorId);
 
         String newTitle = request.title().trim();
         String newDesc = trimToNull(request.description());
         LocalDate newDueDate = request.dueDate();
+
+        boolean dueDateChanged = !Objects.equals(task.getDueDate(), newDueDate);
+        List<TaskAssignee> currentAssignments = null;
+        boolean assigneesChanged = false;
+        if (request.assigneeIds() != null) {
+            currentAssignments = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
+            Set<UUID> requestedIds = new LinkedHashSet<>(request.assigneeIds());
+            Set<UUID> currentIds = currentAssignments.stream()
+                    .map(ta -> ta.getUser().getId())
+                    .collect(Collectors.toSet());
+            assigneesChanged = !requestedIds.equals(currentIds);
+        }
+
+        if ((dueDateChanged || assigneesChanged) && actor.getRole() != Role.MANAGER) {
+            throw new AccessDeniedException("Only managers can assign tasks or modify due dates");
+        }
 
         activityLogger.logFieldChangeIfDifferent(task, actor, "title", task.getTitle(), newTitle);
         activityLogger.logFieldChangeIfDifferent(task, actor, "description", task.getDescription(), newDesc);
@@ -146,8 +165,8 @@ public class TaskService {
             activityLogger.logStatusChange(task, actor, previousStatus.name(), task.getStatus().name());
         }
 
-        if (request.assigneeIds() != null) {
-            syncAssignees(task, request.assigneeIds(), actor);
+        if (assigneesChanged) {
+            syncAssignees(task, request.assigneeIds(), currentAssignments, actor);
         }
 
         Task saved = taskRepository.save(task);
@@ -178,16 +197,20 @@ public class TaskService {
     @Transactional
     public TaskActivityLogDto addComment(UUID taskId, String commentText, UUID actorId) {
         Task task = findTaskOrThrow(taskId);
-        User actor = findUserOrThrow(actorId);
+        User actor = resolveAuthenticatedActor(actorId);
         TaskActivityLog entry = activityLogger.logComment(task, actor, commentText.trim());
         return TaskActivityLogDto.from(entry);
     }
 
-    private void syncAssignees(Task task, Collection<UUID> requestedIds, User actor) {
+    private void syncAssignees(
+            Task task,
+            Collection<UUID> requestedIds,
+            List<TaskAssignee> currentAssignments,
+            User actor
+    ) {
         List<User> desiredUsers = validateAndLoadProjectMembers(task.getProject().getId(), requestedIds);
         Set<UUID> desiredIds = desiredUsers.stream().map(User::getId).collect(Collectors.toCollection(LinkedHashSet::new));
 
-        List<TaskAssignee> currentAssignments = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
         Map<UUID, TaskAssignee> currentByUserId = currentAssignments.stream()
                 .collect(Collectors.toMap(ta -> ta.getUser().getId(), Function.identity()));
 
@@ -208,6 +231,11 @@ public class TaskService {
                 activityLogger.logAssigned(task, actor, candidate);
             }
         }
+    }
+
+    private User resolveAuthenticatedActor(UUID fallbackActorId) {
+        UUID resolvedId = UserPrincipal.resolveAuthenticatedUserId(fallbackActorId);
+        return findUserOrThrow(resolvedId);
     }
 
     private List<User> validateAndLoadProjectMembers(UUID projectId, Collection<UUID> candidateIds) {

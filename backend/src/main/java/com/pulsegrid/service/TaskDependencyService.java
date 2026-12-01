@@ -14,6 +14,7 @@ import com.pulsegrid.repository.TaskActivityLogRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
+import com.pulsegrid.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,8 +67,9 @@ public class TaskDependencyService {
                 .blockingTask(blockingTask)
                 .build());
 
-        User actor = userRepository.findById(actorId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + actorId));
+        UUID resolvedActorId = UserPrincipal.resolveAuthenticatedUserId(actorId);
+        User actor = userRepository.findById(resolvedActorId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + resolvedActorId));
         taskActivityLogRepository.save(TaskActivityLog.builder()
                 .task(task)
                 .actor(actor)
@@ -90,8 +92,9 @@ public class TaskDependencyService {
         String blockerKey = existing.getBlockingTask().getTaskKey();
         taskDependencyRepository.delete(existing);
 
-        User actor = userRepository.findById(actorId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + actorId));
+        UUID resolvedActorId = UserPrincipal.resolveAuthenticatedUserId(actorId);
+        User actor = userRepository.findById(resolvedActorId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + resolvedActorId));
         taskActivityLogRepository.save(TaskActivityLog.builder()
                 .task(task)
                 .actor(actor)

@@ -1,6 +1,7 @@
 package com.pulsegrid.repository;
 
 import com.pulsegrid.domain.entity.TaskActivityLog;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.Repository;
 
 import java.util.List;
@@ -15,5 +16,6 @@ public interface TaskActivityLogRepository extends Repository<TaskActivityLog, U
 
     TaskActivityLog save(TaskActivityLog entry);
 
+    @EntityGraph(attributePaths = "actor")
     List<TaskActivityLog> findByTaskIdOrderByCreatedAtAsc(UUID taskId);
 }

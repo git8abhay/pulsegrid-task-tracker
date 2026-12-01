@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.UUID;
@@ -93,5 +94,29 @@ class BulkTaskServiceTest {
         assertThatThrownBy(() -> bulkTaskService.executeBulk(missingStatus, principal))
                 .isInstanceOf(DomainRuleException.class)
                 .hasMessageContaining("status is required");
+    }
+
+    @Test
+    void executeBulkRejectsMemberForAssignmentAndDueDateActions() {
+        UserPrincipal member = UserPrincipal.from(User.builder()
+                .id(UUID.randomUUID())
+                .email("priya@pulsegrid.io")
+                .passwordHash("hash")
+                .fullName("Priya Nair")
+                .role(Role.MEMBER)
+                .avatarColor("#0D9488")
+                .build());
+
+        BulkTaskRequest assignReq = new BulkTaskRequest(
+                List.of(UUID.randomUUID()),
+                BulkTaskAction.ASSIGN_USER,
+                null,
+                UUID.randomUUID(),
+                null
+        );
+
+        assertThatThrownBy(() -> bulkTaskService.executeBulk(assignReq, member))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Only managers can assign tasks or modify due dates");
     }
 }

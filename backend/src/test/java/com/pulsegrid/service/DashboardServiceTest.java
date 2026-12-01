@@ -74,7 +74,7 @@ class DashboardServiceTest {
         Task completedRecent = Task.builder()
                 .id(UUID.randomUUID()).taskKey("FIN-CORE-3").project(project)
                 .status(TaskStatus.DONE).priority(TaskPriority.LOW)
-                .completedAt(Instant.now().minus(1, ChronoUnit.DAYS)).build();
+                .completedAt(Instant.now()).build();
 
         when(projectRepository.findByArchivedFalseOrderByUpdatedAtDesc()).thenReturn(List.of(project));
         when(taskRepository.findActiveTasksByProjectIds(List.of(projectId)))
@@ -101,5 +101,6 @@ class DashboardServiceTest {
         assertThat(response.byAssignee().getFirst().overdueCount()).isEqualTo(1);
         assertThat(response.byAssignee().getFirst().completedCount()).isEqualTo(1);
         assertThat(response.weeklyCompletions()).hasSize(8);
+        assertThat(response.weeklyCompletions().getLast().completedCount()).isEqualTo(1);
     }
 }

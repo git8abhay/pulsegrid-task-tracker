@@ -55,7 +55,8 @@ public class BulkTaskItemProcessor {
             );
         }
 
-        User actor = userRepository.findById(principal.getId())
+        UUID resolvedActorId = UserPrincipal.resolveAuthenticatedUserId(principal.getId());
+        User actor = userRepository.findById(resolvedActorId)
                 .orElseThrow(() -> new BulkItemFailureException(taskKey, "Authenticated user not found"));
 
         switch (request.action()) {

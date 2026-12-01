@@ -193,7 +193,7 @@ public class ProjectService {
         }
 
         User removedUser = findUserOrThrow(userId);
-        User actor = findUserOrThrow(actorId);
+        User actor = findUserOrThrow(UserPrincipal.resolveAuthenticatedUserId(actorId));
 
         List<TaskAssignee> affectedAssignments = taskAssigneeRepository.findByProjectIdAndUserId(projectId, userId);
         for (TaskAssignee assignment : affectedAssignments) {

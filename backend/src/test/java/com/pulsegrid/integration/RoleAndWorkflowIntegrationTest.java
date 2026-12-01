@@ -303,10 +303,26 @@ class RoleAndWorkflowIntegrationTest {
                 .andReturn();
         assertThat(alertsAfterDismiss.getResponse().getContentAsString()).doesNotContain("FIN-CORE-4");
 
-        // Updating dueDate to another past date automatically resurfaces the alert
+        // Updating dueDate to another past date by Manager automatically resurfaces the alert,
+        // while Member attempting to modify dueDate or assignees receives 403 Forbidden
+        String managerToken = login("manager@pulsegrid.io", "Manager@123");
         LocalDate newOverdueDate = LocalDate.now(ZoneOffset.UTC).minusDays(1);
         mockMvc.perform(put("/api/tasks/{taskId}", priyaOverdueTask.getId())
                         .header("Authorization", bearer(priyaToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "%s",
+                                  "priority": "URGENT",
+                                  "status": "IN_PROGRESS",
+                                  "dueDate": "%s"
+                                }
+                                """.formatted(priyaOverdueTask.getTitle(), newOverdueDate)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only managers can assign tasks or modify due dates"));
+
+        mockMvc.perform(put("/api/tasks/{taskId}", priyaOverdueTask.getId())
+                        .header("Authorization", bearer(managerToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -448,6 +464,140 @@ class RoleAndWorkflowIntegrationTest {
                         .header("Authorization", bearer(managerToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.archived").value(false));
+    }
+
+    @Test
+    void auditActorAttributionMemberRbacAndLiveDashboardCompletionReactivity() throws Exception {
+        String managerToken = login("manager@pulsegrid.io", "Manager@123");
+        String priyaToken = login("priya@pulsegrid.io", "Member@123");
+
+        Project finCore = projectRepository.findByProjectKeyIgnoreCase("FIN-CORE").orElseThrow();
+        User priya = userRepository.findByEmailIgnoreCase("priya@pulsegrid.io").orElseThrow();
+        User rohan = userRepository.findByEmailIgnoreCase("rohan@pulsegrid.io").orElseThrow();
+
+        // Manager creates a task assigned to Priya -> actor MUST be Aarav Mehta, never Priya Nair
+        MvcResult createdRes = mockMvc.perform(post("/api/projects/{id}/tasks", finCore.getId())
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Audit attribution verification",
+                                  "priority": "HIGH",
+                                  "dueDate": "%s",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(LocalDate.now(ZoneOffset.UTC), priya.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID taskId = UUID.fromString(readJson(createdRes).get("id").asText());
+
+        // Timeline must show Aarav Mehta created and assigned Priya Nair
+        mockMvc.perform(get("/api/tasks/{taskId}/timeline", taskId)
+                        .header("Authorization", bearer(priyaToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].eventType").value("CREATED"))
+                .andExpect(jsonPath("$[0].actor.fullName").value("Aarav Mehta"))
+                .andExpect(jsonPath("$[0].actorName").value("Aarav Mehta"))
+                .andExpect(jsonPath("$[1].eventType").value("ASSIGNED"))
+                .andExpect(jsonPath("$[1].actor.fullName").value("Aarav Mehta"))
+                .andExpect(jsonPath("$[1].actorName").value("Aarav Mehta"))
+                .andExpect(jsonPath("$[1].newValue").value("Priya Nair"));
+
+        // Member cannot reassign or change dueDate (403 Forbidden with exact message)
+        mockMvc.perform(put("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(priyaToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Audit attribution verification",
+                                  "priority": "HIGH",
+                                  "dueDate": "%s",
+                                  "status": "BACKLOG",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(LocalDate.now(ZoneOffset.UTC), rohan.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only managers can assign tasks or modify due dates"));
+
+        mockMvc.perform(post("/api/tasks/bulk")
+                        .header("Authorization", bearer(priyaToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "taskIds": ["%s"],
+                                  "action": "ASSIGN_USER",
+                                  "userId": "%s"
+                                }
+                                """.formatted(taskId, rohan.getId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Only managers can assign tasks or modify due dates"));
+
+        // Capture baseline dashboard KPIs
+        JsonNode beforeDash = readJson(mockMvc.perform(get("/api/dashboard")
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andReturn());
+        long beforeCompletedThisWeek = beforeDash.get("completedThisWeek").asLong();
+        JsonNode beforeWeekly = beforeDash.get("weeklyCompletions");
+        long beforeCurrentWeekCount = beforeWeekly.get(beforeWeekly.size() - 1).get("completedCount").asLong();
+
+        // Member transitions status (sending unchanged dueDate & assigneeIds) -> BACKLOG -> IN_PROGRESS -> IN_REVIEW -> DONE
+        String sameDueDate = LocalDate.now(ZoneOffset.UTC).toString();
+        for (TaskStatus next : new TaskStatus[]{TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW, TaskStatus.DONE}) {
+            mockMvc.perform(put("/api/tasks/{taskId}", taskId)
+                            .header("Authorization", bearer(priyaToken))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "title": "Audit attribution verification",
+                                      "priority": "HIGH",
+                                      "dueDate": "%s",
+                                      "status": "%s",
+                                      "assigneeIds": ["%s"]
+                                    }
+                                    """.formatted(sameDueDate, next.name(), priya.getId())))
+                    .andExpect(status().isOk());
+        }
+
+        // Dashboard immediately reflects +1 in completedThisWeek and current week's bar
+        JsonNode afterDoneDash = readJson(mockMvc.perform(get("/api/dashboard")
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andReturn());
+        assertThat(afterDoneDash.get("completedThisWeek").asLong()).isEqualTo(beforeCompletedThisWeek + 1);
+        JsonNode afterDoneWeekly = afterDoneDash.get("weeklyCompletions");
+        assertThat(afterDoneWeekly.get(afterDoneWeekly.size() - 1).get("completedCount").asLong())
+                .isEqualTo(beforeCurrentWeekCount + 1);
+
+        // Reopen from DONE -> IN_PROGRESS clears completedAt and restores dashboard counts
+        mockMvc.perform(put("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(priyaToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Audit attribution verification",
+                                  "priority": "HIGH",
+                                  "dueDate": "%s",
+                                  "status": "IN_PROGRESS",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(sameDueDate, priya.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedAt").isEmpty());
+
+        JsonNode afterReopenDash = readJson(mockMvc.perform(get("/api/dashboard")
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andReturn());
+        assertThat(afterReopenDash.get("completedThisWeek").asLong()).isEqualTo(beforeCompletedThisWeek);
+        JsonNode afterReopenWeekly = afterReopenDash.get("weeklyCompletions");
+        assertThat(afterReopenWeekly.get(afterReopenWeekly.size() - 1).get("completedCount").asLong())
+                .isEqualTo(beforeCurrentWeekCount);
+
+        // Clean up created task
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
     }
 
     private String login(String email, String password) throws Exception {

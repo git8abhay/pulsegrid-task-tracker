@@ -1,5 +1,6 @@
 package com.pulsegrid.dto.task;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.pulsegrid.domain.entity.TaskActivityLog;
 import com.pulsegrid.domain.enums.ActivityEventType;
 import com.pulsegrid.dto.auth.UserSummaryDto;
@@ -21,6 +22,11 @@ public record TaskActivityLogDto(
         String commentText,
         Instant createdAt
 ) {
+    @JsonProperty("actorName")
+    public String actorName() {
+        return actor != null ? actor.fullName() : null;
+    }
+
     public static TaskActivityLogDto from(TaskActivityLog entry) {
         return new TaskActivityLogDto(
                 entry.getId(),

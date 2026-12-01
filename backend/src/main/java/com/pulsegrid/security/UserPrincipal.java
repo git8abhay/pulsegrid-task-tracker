@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.Role;
 import lombok.Getter;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
@@ -39,6 +41,20 @@ public class UserPrincipal implements UserDetails {
 
     public static UserPrincipal from(User user) {
         return new UserPrincipal(user);
+    }
+
+    /**
+     * Returns the authenticated user's ID from {@link SecurityContextHolder} when present,
+     * falling back to {@code fallbackUserId} for non-web unit test invocations.
+     */
+    public static UUID resolveAuthenticatedUserId(UUID fallbackUserId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null
+                && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof UserPrincipal principal) {
+            return principal.getId();
+        }
+        return fallbackUserId;
     }
 
     @Override
