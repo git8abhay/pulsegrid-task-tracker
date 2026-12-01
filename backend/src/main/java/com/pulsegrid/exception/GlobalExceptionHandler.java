@@ -47,7 +47,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalStateTransitionException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalTransition(IllegalStateTransitionException ex) {
-        return build(HttpStatus.UNPROCESSABLE_ENTITY, "Illegal State Transition", ex.getMessage(), Collections.emptyMap());
+        return build(HttpStatus.BAD_REQUEST, "Illegal State Transition", ex.getMessage(), Collections.emptyMap());
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
