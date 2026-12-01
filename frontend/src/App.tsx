@@ -4,9 +4,9 @@ import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AllTasksPage } from './pages/AllTasksPage';
+import { MyTasksPage } from './pages/MyTasksPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -37,14 +37,8 @@ function AppRoutes() {
     return <LoginPage />;
   }
 
-  if (pathname === '/tasks/my') {
-    return (
-      <PlaceholderPage
-        title="My Tasks"
-        subtitle="Tasks assigned to you across active projects"
-        description="Task explorer and detail drawer arrive in Phase 3B."
-      />
-    );
+  if (pathname === '/tasks/my' || pathname === '/my-tasks') {
+    return <MyTasksPage />;
   }
 
   if (pathname === '/tasks') {
