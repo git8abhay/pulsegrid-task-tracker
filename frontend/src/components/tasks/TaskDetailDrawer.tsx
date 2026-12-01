@@ -14,7 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../../lib/api';
+import api, {
+  extractApiErrorMessage,
+  notifyAlertsChanged,
+  notifyDashboardChanged,
+  notifyProjectsChanged,
+} from '../../lib/api';
 import { Link } from '../../lib/router';
 import type {
   PagedResponse,
@@ -191,19 +196,24 @@ export function TaskDetailDrawer({
 
   const isDirty = useMemo(() => {
     if (!task) return false;
+    const baseDirty =
+      title.trim() !== task.title ||
+      (description.trim() || '') !== (task.description ?? '') ||
+      priority !== task.priority;
+    if (!isManager) {
+      return baseDirty;
+    }
     const currentAssignees = [...assigneeIds].sort().join(',');
     const originalAssignees = task.assignees
       .map((a) => a.id)
       .sort()
       .join(',');
     return (
-      title.trim() !== task.title ||
-      (description.trim() || '') !== (task.description ?? '') ||
-      priority !== task.priority ||
+      baseDirty ||
       (dueDate || '') !== (task.dueDate ?? '') ||
       currentAssignees !== originalAssignees
     );
-  }, [task, title, description, priority, dueDate, assigneeIds]);
+  }, [task, isManager, title, description, priority, dueDate, assigneeIds]);
 
   const unfinishedBlockers = useMemo(
     () => (task ? task.blockers.filter((b) => b.status !== 'DONE') : []),
@@ -221,6 +231,7 @@ export function TaskDetailDrawer({
   }
 
   const toggleAssignee = (memberId: string) => {
+    if (!isManager) return;
     setAssigneeIds((prev) =>
       prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
     );
@@ -238,9 +249,9 @@ export function TaskDetailDrawer({
         title: title.trim(),
         description: description.trim() || null,
         priority,
-        dueDate: dueDate || null,
+        dueDate: isManager ? dueDate || null : task.dueDate,
         status: task.status,
-        assigneeIds,
+        assigneeIds: isManager ? assigneeIds : task.assignees.map((a) => a.id),
       };
       await api.put<TaskItem>(`/tasks/${task.id}`, payload);
       const refreshed = await refreshTaskAndTimeline(task.id, task.projectId);
@@ -249,6 +260,7 @@ export function TaskDetailDrawer({
       onTaskUpdated?.();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setSaveError(extractApiErrorMessage(err, 'Failed to update task.'));
     } finally {
@@ -267,9 +279,9 @@ export function TaskDetailDrawer({
         title: title.trim() || task.title,
         description: description.trim() || null,
         priority,
-        dueDate: dueDate || null,
+        dueDate: isManager ? dueDate || null : task.dueDate,
         status: targetStatus,
-        assigneeIds,
+        assigneeIds: isManager ? assigneeIds : task.assignees.map((a) => a.id),
       };
       await api.put<TaskItem>(`/tasks/${task.id}`, payload);
       const refreshed = await refreshTaskAndTimeline(task.id, task.projectId);
@@ -277,6 +289,7 @@ export function TaskDetailDrawer({
       onTaskUpdated?.();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setTransitionError(extractApiErrorMessage(err, 'Status transition rejected by server.'));
     } finally {
@@ -296,6 +309,7 @@ export function TaskDetailDrawer({
       onTaskUpdated?.();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not add blocking dependency.'));
     } finally {
@@ -313,6 +327,7 @@ export function TaskDetailDrawer({
       onTaskUpdated?.();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not remove blocking dependency.'));
     } finally {
@@ -347,6 +362,7 @@ export function TaskDetailDrawer({
       await api.delete(`/tasks/${task.id}`);
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
       onTaskDeleted?.();
       onClose();
     } catch (err) {
@@ -648,25 +664,34 @@ export function TaskDetailDrawer({
                     </select>
                   </div>
 
-                  <div>
+                  <div title={!isManager ? 'Managed by Project Manager' : undefined}>
                     <label
                       htmlFor="drawer-task-due"
-                      className="block text-xs font-medium text-ink-secondary mb-1.5"
+                      className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary mb-1.5"
                     >
-                      Due Date
+                      <span>Due Date</span>
+                      {!isManager && (
+                        <Lock
+                          className="h-3 w-3 text-ink-muted"
+                          aria-label="Managed by Project Manager"
+                        />
+                      )}
                     </label>
                     <div className="flex items-center gap-1.5">
                       <input
                         id="drawer-task-due"
                         type="date"
+                        disabled={!isManager}
+                        title={!isManager ? 'Managed by Project Manager' : undefined}
                         value={dueDate}
                         onChange={(e) => {
+                          if (!isManager) return;
                           setDueDate(e.target.value);
                           setSaveSuccess(false);
                         }}
-                        className={`${inputClass} flex-1 font-mono text-xs`}
+                        className={`${inputClass} flex-1 font-mono text-xs disabled:opacity-60 disabled:cursor-not-allowed`}
                       />
-                      {dueDate && (
+                      {dueDate && isManager && (
                         <button
                           type="button"
                           onClick={() => {
@@ -684,32 +709,49 @@ export function TaskDetailDrawer({
                 </div>
 
                 {/* Assignees restricted to project members */}
-                <div>
+                <div title={!isManager ? 'Managed by Project Manager' : undefined}>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-medium text-ink-secondary">
-                      Assignees (Project Members Only)
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                      <span>Assignees (Project Members Only)</span>
+                      {!isManager && (
+                        <Lock
+                          className="h-3 w-3 text-ink-muted"
+                          aria-label="Managed by Project Manager"
+                        />
+                      )}
                     </span>
                     <span className="font-mono text-[11px] text-ink-muted">
+                      {!isManager ? 'Managed by Project Manager · ' : ''}
                       {assigneeIds.length} assigned
                     </span>
                   </div>
-                  <div className="max-h-36 overflow-y-auto rounded-lg border border-line divide-y divide-line">
+                  <div
+                    className={`max-h-36 overflow-y-auto rounded-lg border border-line divide-y divide-line ${
+                      !isManager ? 'opacity-75' : ''
+                    }`}
+                  >
                     {project?.members.map((member) => {
                       const checked = assigneeIds.includes(member.userId);
                       return (
                         <label
                           key={member.userId}
-                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover cursor-pointer transition-colors"
+                          title={!isManager ? 'Managed by Project Manager' : undefined}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                            isManager
+                              ? 'hover:bg-surface-hover cursor-pointer'
+                              : 'cursor-not-allowed'
+                          }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <input
                               type="checkbox"
+                              disabled={!isManager}
                               checked={checked}
                               onChange={() => {
                                 toggleAssignee(member.userId);
                                 setSaveSuccess(false);
                               }}
-                              className="rounded border-line-strong text-accent focus:ring-accent/30"
+                              className="rounded border-line-strong text-accent focus:ring-accent/30 disabled:cursor-not-allowed"
                             />
                             <UserAvatar user={member} size="xs" />
                             <span className="font-medium text-ink truncate">
@@ -893,6 +935,8 @@ export function TaskDetailDrawer({
 }
 
 function TimelineRow({ entry }: { entry: TaskActivityLog }) {
+  const actorName = entry.actorName ?? entry.actor.fullName;
+
   return (
     <div className="flex items-start gap-2.5 text-xs">
       <div className="mt-0.5">
@@ -902,7 +946,7 @@ function TimelineRow({ entry }: { entry: TaskActivityLog }) {
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
           <div className="text-ink-secondary leading-snug">
-            <span className="font-semibold text-ink">{entry.actor.fullName}</span>{' '}
+            <span className="font-semibold text-ink">{actorName}</span>{' '}
             <TimelineSummary entry={entry} />
           </div>
           <span className="font-mono text-[10px] text-ink-muted shrink-0">

@@ -241,6 +241,7 @@ export interface TaskActivityLog {
   id: string;
   taskId: string;
   actor: UserSummary;
+  actorName?: string;
   eventType: ActivityEventType;
   fieldName: string | null;
   oldValue: string | null;

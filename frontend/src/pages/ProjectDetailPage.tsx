@@ -24,7 +24,12 @@ import {
 } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../lib/api';
+import api, {
+  extractApiErrorMessage,
+  notifyAlertsChanged,
+  notifyDashboardChanged,
+  notifyProjectsChanged,
+} from '../lib/api';
 import { Link } from '../lib/router';
 import type {
   CreateTaskPayload,
@@ -154,6 +159,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       await loadData();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setEditProjectError(extractApiErrorMessage(err, 'Failed to update project.'));
     } finally {
@@ -173,6 +179,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       await loadData();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setActionError(extractApiErrorMessage(err, 'Failed to update project archive status.'));
     } finally {
@@ -210,7 +217,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       setProject(refreshedProject.data);
       setSelectedUserId('');
       setAddMemberOpen(false);
+      notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setAddMemberError(extractApiErrorMessage(err, 'Failed to add member.'));
     } finally {
@@ -231,6 +240,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       await loadData();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setRemoveMemberError(extractApiErrorMessage(err, 'Failed to remove project member.'));
     } finally {
@@ -271,6 +281,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       await loadData();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setCreateTaskError(extractApiErrorMessage(err, 'Could not create task.'));
     } finally {

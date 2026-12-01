@@ -26,7 +26,13 @@ import {
   getStatusLabel,
 } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
-import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import api, {
+  extractApiErrorMessage,
+  notifyAlertsChanged,
+  notifyDashboardChanged,
+  notifyProjectsChanged,
+} from '../lib/api';
 import type {
   BulkTaskAction,
   BulkTaskRequest,
@@ -46,6 +52,9 @@ import type {
 const PAGE_SIZE = 20;
 
 export function AllTasksPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'MANAGER';
+
   // Filter & sort state (100% server-side)
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -312,6 +321,7 @@ export function AllTasksPage() {
       await fetchTasks();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setBulkError(extractApiErrorMessage(err, 'Bulk operation request failed.'));
     } finally {
@@ -355,6 +365,7 @@ export function AllTasksPage() {
       await fetchTasks();
       notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setCreateTaskError(extractApiErrorMessage(err, 'Could not create task.'));
     } finally {
@@ -769,14 +780,14 @@ export function AllTasksPage() {
             <div className="flex items-center gap-2 flex-wrap">
               <select
                 aria-label="Bulk action"
-                value={bulkAction}
+                value={isManager ? bulkAction : 'CHANGE_STATUS'}
                 onChange={(e) => setBulkAction(e.target.value as BulkTaskAction)}
                 className="rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
               >
                 <option value="CHANGE_STATUS">Change Status</option>
-                <option value="ASSIGN_USER">Assign User</option>
-                <option value="UNASSIGN_USER">Unassign User</option>
-                <option value="SET_DUE_DATE">Set Due Date</option>
+                {isManager && <option value="ASSIGN_USER">Assign User</option>}
+                {isManager && <option value="UNASSIGN_USER">Unassign User</option>}
+                {isManager && <option value="SET_DUE_DATE">Set Due Date</option>}
               </select>
 
               {bulkAction === 'CHANGE_STATUS' && (

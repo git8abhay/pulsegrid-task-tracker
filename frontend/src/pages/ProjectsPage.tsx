@@ -4,7 +4,13 @@ import { AppShell } from '../components/layout/AppShell';
 import { ALL_TASK_STATUSES, STATUS_BAR_COLORS, UserAvatar } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage, notifyDashboardChanged } from '../lib/api';
+import api, {
+  PROJECTS_REFRESH_EVENT,
+  extractApiErrorMessage,
+  notifyAlertsChanged,
+  notifyDashboardChanged,
+  notifyProjectsChanged,
+} from '../lib/api';
 import { useRouter } from '../lib/router';
 import type { CreateProjectPayload, ProjectSummary, UserSummary } from '../types/api';
 
@@ -47,6 +53,14 @@ export function ProjectsPage() {
     void loadProjects();
   }, [loadProjects]);
 
+  useEffect(() => {
+    const handleRefreshProjects = () => {
+      void loadProjects();
+    };
+    window.addEventListener(PROJECTS_REFRESH_EVENT, handleRefreshProjects);
+    return () => window.removeEventListener(PROJECTS_REFRESH_EVENT, handleRefreshProjects);
+  }, [loadProjects]);
+
   const openCreateModal = async () => {
     setProjectKey('');
     setName('');
@@ -83,7 +97,9 @@ export function ProjectsPage() {
       await api.post('/projects', payload);
       setCreateOpen(false);
       await loadProjects();
+      notifyAlertsChanged();
       notifyDashboardChanged();
+      notifyProjectsChanged();
     } catch (err) {
       setCreateError(extractApiErrorMessage(err, 'Could not create project.'));
     } finally {

@@ -5,6 +5,7 @@ export const TOKEN_STORAGE_KEY = 'pulsegrid_jwt';
 export const UNAUTHORIZED_EVENT = 'pulsegrid:unauthorized';
 export const ALERTS_REFRESH_EVENT = 'pulsegrid:refresh-alerts';
 export const DASHBOARD_REFRESH_EVENT = 'pulsegrid:refresh-dashboard';
+export const PROJECTS_REFRESH_EVENT = 'pulsegrid:refresh-projects';
 
 export function notifyAlertsChanged(): void {
   window.dispatchEvent(new CustomEvent(ALERTS_REFRESH_EVENT));
@@ -12,6 +13,10 @@ export function notifyAlertsChanged(): void {
 
 export function notifyDashboardChanged(): void {
   window.dispatchEvent(new CustomEvent(DASHBOARD_REFRESH_EVENT));
+}
+
+export function notifyProjectsChanged(): void {
+  window.dispatchEvent(new CustomEvent(PROJECTS_REFRESH_EVENT));
 }
 
 const api = axios.create({
