@@ -278,6 +278,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const inputClass =
+    'w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors';
+
   return (
     <AppShell
       title={project ? `${project.projectKey} · ${project.name}` : 'Project Detail'}
@@ -287,7 +290,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/projects"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-accent transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Projects
@@ -295,60 +298,60 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
             {error}
           </div>
         )}
 
         {actionError && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
             {actionError}
           </div>
         )}
 
         {loading && !project ? (
-          <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+          <div className="rounded-xl border border-line bg-surface p-8 text-center text-xs text-ink-secondary shadow-card">
             Loading project workspace...
           </div>
         ) : project ? (
           <>
             {/* Project Header Card */}
-            <section className="rounded-lg border border-slate-200 bg-white p-5">
+            <section className="rounded-xl border border-line bg-surface p-5 shadow-card">
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded border border-slate-200 bg-slate-50 text-slate-800">
+                    <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md border border-line bg-surface-subtle text-ink">
                       {project.projectKey}
                     </span>
                     {project.archived && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-200 bg-amber-50 font-mono text-[11px] font-medium text-amber-700">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 font-mono text-[11px] font-medium">
                         <Archive className="h-3 w-3" />
                         ARCHIVED
                       </span>
                     )}
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] text-ink-muted">
                       {project.totalTasks} tasks · {project.members.length} members
                     </span>
                   </div>
 
-                  <h2 className="mt-2 text-lg font-semibold text-slate-900">{project.name}</h2>
+                  <h2 className="mt-2 text-lg font-semibold text-ink">{project.name}</h2>
                   {project.description && (
-                    <p className="mt-1 text-xs text-slate-600 max-w-3xl">{project.description}</p>
+                    <p className="mt-1 text-xs text-ink-secondary max-w-3xl">{project.description}</p>
                   )}
 
-                  <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                  <div className="mt-3 flex items-center gap-2 text-xs text-ink-secondary">
                     <span>Owner:</span>
                     <UserAvatar user={project.owner} size="xs" />
-                    <span className="font-medium text-slate-800">{project.owner.fullName}</span>
+                    <span className="font-medium text-ink">{project.owner.fullName}</span>
                   </div>
                 </div>
 
                 {isManager && (
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <button
                       type="button"
                       onClick={() => void openEditModal()}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover hover:border-line-strong transition-colors"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edit Project
@@ -358,10 +361,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                       type="button"
                       disabled={togglingArchive}
                       onClick={() => void handleToggleArchive()}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium disabled:opacity-50 ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50 transition-colors ${
                         project.archived
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/50'
+                          : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/50'
                       }`}
                     >
                       {project.archived ? (
@@ -384,17 +387,17 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
             {/* Two-column body: Task List + Members Panel */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Project Task List */}
-              <section className="lg:col-span-8 rounded-lg border border-slate-200 bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+              <section className="lg:col-span-8 rounded-xl border border-line bg-surface shadow-card overflow-hidden">
+                <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-semibold text-slate-900">Project Tasks</h3>
-                    <span className="font-mono text-xs text-slate-400">({filteredTasks.length})</span>
+                    <h3 className="text-sm font-semibold text-ink">Project Tasks</h3>
+                    <span className="font-mono text-xs text-ink-muted">({filteredTasks.length})</span>
                   </div>
 
                   <button
                     type="button"
                     onClick={openCreateTaskModal}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-hover transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Create Task
@@ -402,14 +405,14 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 </div>
 
                 {/* Status filter pills */}
-                <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+                <div className="px-4 py-2 bg-surface-chrome/60 border-b border-line flex items-center gap-1.5 overflow-x-auto">
                   <button
                     type="button"
                     onClick={() => setStatusFilter('ALL')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                       statusFilter === 'ALL'
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-200/70'
+                        ? 'bg-accent text-white shadow-sm'
+                        : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
                     }`}
                   >
                     All ({tasks.length})
@@ -422,10 +425,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                         key={status}
                         type="button"
                         onClick={() => setStatusFilter(status)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                           active
-                            ? 'bg-slate-900 text-white'
-                            : 'text-slate-600 hover:bg-slate-200/70'
+                            ? 'bg-accent text-white shadow-sm'
+                            : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
                         }`}
                       >
                         {getStatusLabel(status)} ({count})
@@ -437,7 +440,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-white border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <tr className="bg-surface border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
                         <th className="px-4 py-2.5">Key</th>
                         <th className="px-4 py-2.5">Title</th>
                         <th className="px-4 py-2.5">Status</th>
@@ -446,10 +449,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                         <th className="px-4 py-2.5 text-right">Assignees</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
+                    <tbody className="divide-y divide-line text-xs">
                       {filteredTasks.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                          <td colSpan={6} className="px-4 py-8 text-center text-ink-secondary">
                             No tasks match this filter in {project.projectKey}.
                           </td>
                         </tr>
@@ -462,15 +465,15 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                             <tr
                               key={task.id}
                               onClick={() => setActiveTaskId(task.id)}
-                              className="cursor-pointer hover:bg-slate-50/70"
+                              className="cursor-pointer hover:bg-surface-hover transition-colors"
                             >
-                              <td className="px-4 py-2.5 font-mono font-medium text-slate-800 whitespace-nowrap">
+                              <td className="px-4 py-2.5 font-mono font-semibold text-ink whitespace-nowrap">
                                 {task.taskKey}
                               </td>
                               <td className="px-4 py-2.5 min-w-[200px]">
-                                <div className="font-medium text-slate-900">{task.title}</div>
+                                <div className="font-medium text-ink">{task.title}</div>
                                 {unfinishedBlockers.length > 0 && (
-                                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-rose-700 font-mono">
+                                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-rose-700 dark:text-rose-300 font-mono">
                                     <Link2 className="h-3 w-3" />
                                     Blocked by {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
                                   </div>
@@ -487,19 +490,19 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                                   <span
                                     className={
                                       task.overdue
-                                        ? 'text-rose-700 font-semibold'
-                                        : 'text-slate-600'
+                                        ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                                        : 'text-ink-secondary'
                                     }
                                   >
                                     {task.dueDate}
                                   </span>
                                 ) : (
-                                  <span className="text-slate-400">—</span>
+                                  <span className="text-ink-muted">—</span>
                                 )}
                               </td>
                               <td className="px-4 py-2.5 text-right">
                                 {task.assignees.length === 0 ? (
-                                  <span className="text-slate-400">Unassigned</span>
+                                  <span className="text-ink-muted">Unassigned</span>
                                 ) : (
                                   <div className="inline-flex items-center -space-x-1 justify-end">
                                     {task.assignees.map((assignee) => (
@@ -518,12 +521,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </section>
 
               {/* Project Members Panel */}
-              <aside className="lg:col-span-4 rounded-lg border border-slate-200 bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+              <aside className="lg:col-span-4 rounded-xl border border-line bg-surface shadow-card overflow-hidden">
+                <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-slate-500" />
-                    <h3 className="text-sm font-semibold text-slate-900">Project Members</h3>
-                    <span className="font-mono text-xs text-slate-500">
+                    <Users className="h-4 w-4 text-ink-muted" />
+                    <h3 className="text-sm font-semibold text-ink">Project Members</h3>
+                    <span className="font-mono text-xs text-ink-muted">
                       ({project.members.length})
                     </span>
                   </div>
@@ -531,7 +534,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                     <button
                       type="button"
                       onClick={() => void openAddMemberModal()}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 shrink-0"
+                      className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-hover transition-colors shrink-0"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       Add Member
@@ -539,52 +542,58 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   )}
                 </div>
 
-                <ul className="divide-y divide-slate-100">
-                  {project.members.map((member) => {
-                    const isOwner = member.userId === project.owner.id;
-                    return (
-                      <li
-                        key={member.userId}
-                        className="px-4 py-2.5 flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatar user={member} size="sm" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-medium text-slate-900 truncate">
-                                {member.fullName}
-                              </span>
-                              {isOwner && (
-                                <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-100 border border-slate-200 text-slate-600">
-                                  OWNER
+                {project.members.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-ink-secondary">
+                    No members assigned to this project yet.
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {project.members.map((member) => {
+                      const isOwner = member.userId === project.owner.id;
+                      return (
+                        <li
+                          key={member.userId}
+                          className="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-surface-hover/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <UserAvatar user={member} size="sm" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-medium text-ink truncate">
+                                  {member.fullName}
                                 </span>
-                              )}
+                                {isOwner && (
+                                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-subtle border border-line text-ink-secondary">
+                                    OWNER
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-ink-secondary truncate">{member.email}</p>
                             </div>
-                            <p className="text-[11px] text-slate-500 truncate">{member.email}</p>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <RoleBadge role={member.role} />
-                          {isManager && !isOwner && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRemoveMemberError(null);
-                                setMemberToRemove(member);
-                              }}
-                              title={`Remove ${member.fullName} from project`}
-                              aria-label={`Remove ${member.fullName}`}
-                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <RoleBadge role={member.role} />
+                            {isManager && !isOwner && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRemoveMemberError(null);
+                                  setMemberToRemove(member);
+                                }}
+                                title={`Remove ${member.fullName} from project`}
+                                aria-label={`Remove ${member.fullName}`}
+                                className="p-1 rounded-md text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </aside>
             </div>
           </>
@@ -606,14 +615,14 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         >
           <form onSubmit={handleAddMember} className="space-y-4">
             {addMemberError && (
-              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                 <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 <span>{addMemberError}</span>
               </div>
             )}
 
             <div>
-              <label htmlFor="add-member-select" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="add-member-select" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Staff Member
               </label>
               <select
@@ -625,7 +634,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   setSelectedUserId(e.target.value);
                   setAddMemberError(null);
                 }}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400 disabled:opacity-60"
+                className={`${inputClass} text-xs disabled:opacity-60`}
               >
                 <option value="">
                   {loadingUsers
@@ -642,18 +651,18 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </select>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+            <div className="pt-3 border-t border-line flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAddMemberOpen(false)}
-                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!selectedUserId || addingMember || loadingUsers}
-                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 {addingMember ? 'Adding...' : 'Add Member'}
@@ -673,14 +682,14 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         >
           <form onSubmit={handleSaveProject} className="space-y-4">
             {editProjectError && (
-              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                 <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 <span>{editProjectError}</span>
               </div>
             )}
 
             <div>
-              <label htmlFor="edit-proj-name" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="edit-proj-name" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Project Name
               </label>
               <input
@@ -690,12 +699,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 maxLength={160}
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${inputClass} text-sm`}
               />
             </div>
 
             <div>
-              <label htmlFor="edit-proj-desc" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="edit-proj-desc" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Description
               </label>
               <textarea
@@ -703,19 +712,19 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 rows={3}
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
-                className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${inputClass} py-2 text-xs`}
               />
             </div>
 
             <div>
-              <label htmlFor="edit-proj-owner" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="edit-proj-owner" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Project Owner
               </label>
               <select
                 id="edit-proj-owner"
                 value={editOwnerId}
                 onChange={(e) => setEditOwnerId(e.target.value)}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${inputClass} text-xs`}
               >
                 {allUsers.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -725,18 +734,18 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </select>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+            <div className="pt-3 border-t border-line flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditOpen(false)}
-                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingProject}
-                className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
               >
                 {savingProject ? 'Saving...' : 'Save Changes'}
               </button>
@@ -756,15 +765,15 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
           {memberToRemove && project && (
             <div className="space-y-4">
               {removeMemberError && (
-                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                   <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   <span>{removeMemberError}</span>
                 </div>
               )}
 
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 flex items-start gap-2.5">
-                <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
-                <div className="text-xs text-amber-900 space-y-1">
+              <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/40 p-3 flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400 mt-0.5 shrink-0" />
+                <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
                   <p className="font-semibold">Cascading task unassignment warning</p>
                   <p>
                     Removing <span className="font-semibold">{memberToRemove.fullName}</span> from{' '}
@@ -779,7 +788,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 <button
                   type="button"
                   onClick={() => setMemberToRemove(null)}
-                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
                 >
                   Cancel
                 </button>
@@ -787,7 +796,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   type="button"
                   disabled={removingMember}
                   onClick={() => void handleConfirmRemoveMember()}
-                  className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                  className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50 transition-colors"
                 >
                   {removingMember ? 'Removing...' : 'Confirm Remove'}
                 </button>
@@ -810,14 +819,14 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       >
         <form onSubmit={handleCreateTask} className="space-y-4">
           {createTaskError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
               <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
               <span>{createTaskError}</span>
             </div>
           )}
 
           <div>
-            <label htmlFor="task-title" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="task-title" className="block text-xs font-medium text-ink-secondary mb-1.5">
               Title
             </label>
             <input
@@ -828,12 +837,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
               placeholder="Implement reconciliation webhook retry"
-              className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
+              className={`${inputClass} text-sm`}
             />
           </div>
 
           <div>
-            <label htmlFor="task-desc" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="task-desc" className="block text-xs font-medium text-ink-secondary mb-1.5">
               Description
             </label>
             <textarea
@@ -842,20 +851,20 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               value={taskDescription}
               onChange={(e) => setTaskDescription(e.target.value)}
               placeholder="Acceptance criteria and technical notes..."
-              className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              className={`${inputClass} py-2 text-xs`}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="task-priority" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="task-priority" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Priority
               </label>
               <select
                 id="task-priority"
                 value={taskPriority}
                 onChange={(e) => setTaskPriority(e.target.value as TaskPriority)}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${inputClass} text-xs`}
               >
                 <option value="LOW">LOW</option>
                 <option value="MEDIUM">MEDIUM</option>
@@ -865,7 +874,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
             </div>
 
             <div>
-              <label htmlFor="task-due" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="task-due" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Due Date
               </label>
               <input
@@ -873,23 +882,23 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 type="date"
                 value={taskDueDate}
                 onChange={(e) => setTaskDueDate(e.target.value)}
-                className="w-full rounded-md border border-slate-200 px-3 py-1.5 font-mono text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${inputClass} font-mono text-xs`}
               />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-slate-700">
+              <span className="text-xs font-medium text-ink-secondary">
                 Assignees (Project Members Only)
               </span>
-              <span className="font-mono text-[11px] text-slate-400">
+              <span className="font-mono text-[11px] text-ink-muted">
                 {taskAssigneeIds.length} selected
               </span>
             </div>
-            <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
+            <div className="max-h-36 overflow-y-auto rounded-lg border border-line divide-y divide-line">
               {project && project.members.length === 0 ? (
-                <div className="px-3 py-2.5 text-xs text-slate-500">
+                <div className="px-3 py-2.5 text-xs text-ink-secondary">
                   No project members yet. Add members to assign tasks.
                 </div>
               ) : (
@@ -898,19 +907,19 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   return (
                     <label
                       key={member.userId}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleAssigneeSelection(member.userId)}
-                          className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                          className="rounded border-line-strong text-accent focus:ring-accent/30"
                         />
                         <UserAvatar user={member} size="xs" />
-                        <span className="font-medium text-slate-800 truncate">{member.fullName}</span>
+                        <span className="font-medium text-ink truncate">{member.fullName}</span>
                       </div>
-                      <span className="font-mono text-[10px] text-slate-400">{member.role}</span>
+                      <span className="font-mono text-[10px] text-ink-muted">{member.role}</span>
                     </label>
                   );
                 })
@@ -918,18 +927,18 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+          <div className="pt-3 border-t border-line flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCreateTaskOpen(false)}
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={creatingTask}
-              className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
             >
               {creatingTask ? 'Creating...' : 'Create Task'}
             </button>

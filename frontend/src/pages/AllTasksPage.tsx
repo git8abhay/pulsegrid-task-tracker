@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Inbox,
   Link2,
   Plus,
   RotateCcw,
@@ -364,32 +365,38 @@ export function AllTasksPage() {
   const rangeStart = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
   const rangeEnd = totalElements === 0 ? 0 : Math.min((page + 1) * PAGE_SIZE, totalElements);
 
+  const selectClass =
+    'rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors';
+
+  const modalInputClass =
+    'w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors';
+
   return (
     <AppShell
       title="All Tasks"
       subtitle="Cross-project search, multi-select bulk updates, and filtered CSV export"
     >
-      <div className="space-y-4 pb-20">
+      <div className="space-y-4 pb-24">
         {/* Filter & Export Toolbar */}
-        <section className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+        <section className="rounded-xl border border-line bg-surface p-3.5 sm:p-4 shadow-card space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
             {/* Debounced text search */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="relative flex-1 min-w-0">
+              <Search className="h-3.5 w-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search by task title or description..."
                 aria-label="Search tasks"
-                className="w-full rounded-md border border-slate-200 bg-white pl-8 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+                className="w-full rounded-lg border border-line bg-surface pl-8 pr-8 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput('')}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-ink-muted hover:text-ink"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -398,8 +405,8 @@ export function AllTasksPage() {
 
             {/* Sort & CSV Export */}
             <div className="flex items-center gap-2 flex-wrap shrink-0">
-              <div className="inline-flex items-center rounded-md border border-slate-200 bg-white overflow-hidden">
-                <span className="px-2.5 py-1.5 bg-slate-50 border-r border-slate-200 text-[11px] font-medium text-slate-500">
+              <div className="inline-flex items-center rounded-lg border border-line bg-surface overflow-hidden">
+                <span className="px-2.5 py-1.5 bg-surface-chrome/70 border-r border-line text-[11px] font-medium text-ink-secondary">
                   Sort
                 </span>
                 <select
@@ -409,7 +416,7 @@ export function AllTasksPage() {
                     setSortBy(e.target.value as TaskSortBy);
                     setPage(0);
                   }}
-                  className="bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:outline-none"
+                  className="bg-surface px-2.5 py-1.5 text-xs font-medium text-ink focus:outline-none"
                 >
                   <option value="updatedAt">Last Updated</option>
                   <option value="dueDate">Due Date</option>
@@ -423,7 +430,7 @@ export function AllTasksPage() {
                   }}
                   title={`Sort direction: ${sortDir.toUpperCase()}`}
                   aria-label="Toggle sort direction"
-                  className="px-2 py-1.5 border-l border-slate-200 text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 font-mono text-[11px]"
+                  className="px-2 py-1.5 border-l border-line text-ink-secondary hover:text-ink hover:bg-surface-hover inline-flex items-center gap-1 font-mono text-[11px] transition-colors"
                 >
                   {sortDir === 'asc' ? (
                     <>
@@ -443,9 +450,9 @@ export function AllTasksPage() {
                 type="button"
                 disabled={exporting}
                 onClick={() => void handleExportCsv()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover hover:border-line-strong disabled:opacity-50 transition-colors"
               >
-                <Download className="h-3.5 w-3.5 text-slate-500" />
+                <Download className="h-3.5 w-3.5 text-ink-secondary" />
                 {exporting ? 'Exporting...' : 'Export CSV'}
               </button>
 
@@ -454,7 +461,7 @@ export function AllTasksPage() {
                 disabled={projects.length === 0}
                 onClick={openCreateTaskModal}
                 title={projects.length === 0 ? 'No visible projects available' : 'Create a new task'}
-                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-hover disabled:opacity-40 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Create Task
@@ -471,7 +478,7 @@ export function AllTasksPage() {
                 setProjectId(e.target.value);
                 setPage(0);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+              className={selectClass}
             >
               <option value="">All Projects</option>
               {projects.map((p) => (
@@ -488,7 +495,7 @@ export function AllTasksPage() {
                 setStatus(e.target.value as TaskStatus | '');
                 setPage(0);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+              className={selectClass}
             >
               <option value="">All Statuses</option>
               {ALL_TASK_STATUSES.map((s) => (
@@ -505,7 +512,7 @@ export function AllTasksPage() {
                 setAssigneeId(e.target.value);
                 setPage(0);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+              className={selectClass}
             >
               <option value="">All Assignees</option>
               {users.map((u) => (
@@ -522,7 +529,7 @@ export function AllTasksPage() {
                 setPriority(e.target.value as TaskPriority | '');
                 setPage(0);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+              className={selectClass}
             >
               <option value="">All Priorities</option>
               {ALL_TASK_PRIORITIES.map((p) => (
@@ -533,10 +540,10 @@ export function AllTasksPage() {
             </select>
 
             <label
-              className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium cursor-pointer select-none transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer select-none transition-colors ${
                 overdueOnly
-                  ? 'border-rose-300 bg-rose-50 text-rose-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/55 dark:text-rose-300'
+                  : 'border-line bg-surface text-ink-secondary hover:bg-surface-hover hover:border-line-strong'
               }`}
             >
               <input
@@ -546,7 +553,7 @@ export function AllTasksPage() {
                   setOverdueOnly(e.target.checked);
                   setPage(0);
                 }}
-                className="rounded border-slate-300 text-rose-600 focus:ring-0"
+                className="rounded border-line-strong text-rose-600 focus:ring-0"
               />
               Overdue Only
             </label>
@@ -555,7 +562,7 @@ export function AllTasksPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
@@ -565,14 +572,14 @@ export function AllTasksPage() {
         </section>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center gap-2">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {bulkError && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between gap-2">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               {bulkError}
@@ -580,7 +587,7 @@ export function AllTasksPage() {
             <button
               type="button"
               onClick={() => setBulkError(null)}
-              className="text-rose-500 hover:text-rose-800"
+              className="text-rose-500 hover:text-rose-800 dark:hover:text-rose-200"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -588,11 +595,11 @@ export function AllTasksPage() {
         )}
 
         {/* Task Table */}
-        <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <section className="rounded-xl border border-line bg-surface shadow-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="bg-surface-chrome/70 border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
                   <th className="w-10 px-3 py-2.5">
                     <input
                       type="checkbox"
@@ -600,7 +607,7 @@ export function AllTasksPage() {
                       checked={allOnPageSelected}
                       onChange={toggleSelectAllOnPage}
                       disabled={tasks.length === 0}
-                      className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                      className="rounded border-line-strong text-accent focus:ring-accent/30"
                     />
                   </th>
                   <th className="px-3 py-2.5">Key</th>
@@ -612,17 +619,21 @@ export function AllTasksPage() {
                   <th className="px-3 py-2.5 text-right">Assignees</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
+              <tbody className="divide-y divide-line text-xs">
                 {loading && !pagedData ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-10 text-center text-ink-secondary">
                       Searching tasks...
                     </td>
                   </tr>
                 ) : tasks.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                      No tasks match your current filters.
+                    <td colSpan={8} className="px-4 py-12 text-center">
+                      <Inbox className="h-7 w-7 text-ink-muted mx-auto mb-2" />
+                      <p className="text-sm font-medium text-ink">No tasks match your filters</p>
+                      <p className="text-xs text-ink-secondary mt-1">
+                        Try clearing one or more filters or create a new task.
+                      </p>
                     </td>
                   </tr>
                 ) : (
@@ -634,7 +645,7 @@ export function AllTasksPage() {
                         key={task.id}
                         onClick={() => setActiveTaskId(task.id)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+                          isSelected ? 'bg-accent-soft' : 'hover:bg-surface-hover'
                         }`}
                       >
                         <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
@@ -643,21 +654,21 @@ export function AllTasksPage() {
                             aria-label={`Select ${task.taskKey}`}
                             checked={isSelected}
                             onChange={() => toggleRowSelection(task.id)}
-                            className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                            className="rounded border-line-strong text-accent focus:ring-accent/30"
                           />
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                        <td className="px-3 py-2.5 font-mono font-semibold text-ink whitespace-nowrap">
                           {task.taskKey}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-700">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-line bg-surface-subtle font-mono text-[11px] text-ink-secondary">
                             {task.projectKey}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 min-w-[240px]">
-                          <div className="font-medium text-slate-900">{task.title}</div>
+                          <div className="font-medium text-ink">{task.title}</div>
                           {unfinishedBlockers.length > 0 && (
-                            <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-rose-700">
+                            <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-rose-700 dark:text-rose-300">
                               <Link2 className="h-3 w-3" />
                               Blocked by {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
                             </div>
@@ -673,18 +684,20 @@ export function AllTasksPage() {
                           {task.dueDate ? (
                             <span
                               className={
-                                task.overdue ? 'text-rose-700 font-semibold' : 'text-slate-600'
+                                task.overdue
+                                  ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                                  : 'text-ink-secondary'
                               }
                             >
                               {task.dueDate}
                             </span>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-ink-muted">—</span>
                           )}
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           {task.assignees.length === 0 ? (
-                            <span className="text-slate-400">Unassigned</span>
+                            <span className="text-ink-muted">Unassigned</span>
                           ) : (
                             <div className="inline-flex items-center -space-x-1 justify-end">
                               {task.assignees.map((assignee) => (
@@ -702,22 +715,22 @@ export function AllTasksPage() {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap text-xs">
-            <span className="font-mono text-slate-600">
+          <div className="px-4 py-2.5 bg-surface-chrome/60 border-t border-line flex items-center justify-between gap-3 flex-wrap text-xs">
+            <span className="font-mono text-ink-secondary">
               {totalElements === 0
                 ? 'Showing 0 of 0 matches'
                 : `Showing ${rangeStart}–${rangeEnd} of ${totalElements} matches`}
             </span>
 
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="font-mono text-[11px] text-ink-muted">
                 Page {page + 1} of {Math.max(totalPages, 1)}
               </span>
               <button
                 type="button"
                 disabled={page <= 0 || loading}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-hover disabled:opacity-40 transition-colors"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 Prev
@@ -726,7 +739,7 @@ export function AllTasksPage() {
                 type="button"
                 disabled={page + 1 >= totalPages || loading}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-hover disabled:opacity-40 transition-colors"
               >
                 Next
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -738,16 +751,16 @@ export function AllTasksPage() {
 
       {/* Floating Bulk Action Bar */}
       {selectedIds.size > 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 md:left-[calc(50%+7rem)] z-30 w-[calc(100%-2rem)] max-w-3xl">
-          <div className="rounded-lg border border-slate-300 bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-lg">
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 lg:left-[calc(50%+7.5rem)] z-30 w-[calc(100%-1.5rem)] max-w-3xl">
+          <div className="rounded-xl border border-stone-700 dark:border-line-strong bg-stone-900 dark:bg-[#262320] text-stone-100 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-elevated">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center justify-center rounded bg-white/15 px-2 py-0.5 font-mono text-xs font-semibold">
+              <span className="inline-flex items-center justify-center rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-semibold">
                 {selectedIds.size} selected
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedIds(new Set())}
-                className="text-xs text-slate-300 hover:text-white underline"
+                className="text-xs text-stone-300 hover:text-white underline"
               >
                 Clear
               </button>
@@ -758,7 +771,7 @@ export function AllTasksPage() {
                 aria-label="Bulk action"
                 value={bulkAction}
                 onChange={(e) => setBulkAction(e.target.value as BulkTaskAction)}
-                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+                className="rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
               >
                 <option value="CHANGE_STATUS">Change Status</option>
                 <option value="ASSIGN_USER">Assign User</option>
@@ -771,7 +784,7 @@ export function AllTasksPage() {
                   aria-label="Target status"
                   value={bulkStatus}
                   onChange={(e) => setBulkStatus(e.target.value as TaskStatus)}
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+                  className="rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
                 >
                   {ALL_TASK_STATUSES.map((s) => (
                     <option key={s} value={s}>
@@ -786,7 +799,7 @@ export function AllTasksPage() {
                   aria-label="Target user"
                   value={bulkUserId}
                   onChange={(e) => setBulkUserId(e.target.value)}
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+                  className="rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
                 >
                   <option value="">Select user...</option>
                   {users.map((u) => (
@@ -805,14 +818,14 @@ export function AllTasksPage() {
                     disabled={bulkClearDueDate}
                     value={bulkDueDate}
                     onChange={(e) => setBulkDueDate(e.target.value)}
-                    className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 font-mono text-xs text-white focus:outline-none focus:border-slate-500 disabled:opacity-40"
+                    className="rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 font-mono text-xs text-white focus:outline-none focus:border-amber-500 disabled:opacity-40"
                   />
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-stone-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={bulkClearDueDate}
                       onChange={(e) => setBulkClearDueDate(e.target.checked)}
-                      className="rounded border-slate-600 bg-slate-800 text-white focus:ring-0"
+                      className="rounded border-stone-600 bg-stone-800 text-amber-500 focus:ring-0"
                     />
                     Clear
                   </label>
@@ -823,7 +836,7 @@ export function AllTasksPage() {
                 type="button"
                 disabled={!canApplyBulk}
                 onClick={() => void handleExecuteBulk()}
-                className="rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40"
+                className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-40 transition-colors"
               >
                 {bulkSubmitting ? 'Applying...' : 'Apply'}
               </button>
@@ -840,14 +853,14 @@ export function AllTasksPage() {
       >
         <form onSubmit={handleCreateTask} className="space-y-4">
           {createTaskError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
               <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
               <span>{createTaskError}</span>
             </div>
           )}
 
           <div>
-            <label htmlFor="alltasks-create-project" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="alltasks-create-project" className="block text-xs font-medium text-ink-secondary mb-1.5">
               Project
             </label>
             <select
@@ -855,7 +868,7 @@ export function AllTasksPage() {
               required
               value={createProjectId}
               onChange={(e) => setCreateProjectId(e.target.value)}
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              className={`${modalInputClass} text-xs`}
             >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -866,7 +879,7 @@ export function AllTasksPage() {
           </div>
 
           <div>
-            <label htmlFor="alltasks-create-title" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="alltasks-create-title" className="block text-xs font-medium text-ink-secondary mb-1.5">
               Title
             </label>
             <input
@@ -877,12 +890,12 @@ export function AllTasksPage() {
               value={createTitle}
               onChange={(e) => setCreateTitle(e.target.value)}
               placeholder="Implement reconciliation webhook retry"
-              className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
+              className={`${modalInputClass} text-sm`}
             />
           </div>
 
           <div>
-            <label htmlFor="alltasks-create-desc" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="alltasks-create-desc" className="block text-xs font-medium text-ink-secondary mb-1.5">
               Description
             </label>
             <textarea
@@ -891,20 +904,20 @@ export function AllTasksPage() {
               value={createDescription}
               onChange={(e) => setCreateDescription(e.target.value)}
               placeholder="Acceptance criteria and technical notes..."
-              className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              className={`${modalInputClass} py-2 text-xs`}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="alltasks-create-priority" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="alltasks-create-priority" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Priority
               </label>
               <select
                 id="alltasks-create-priority"
                 value={createPriority}
                 onChange={(e) => setCreatePriority(e.target.value as TaskPriority)}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${modalInputClass} text-xs`}
               >
                 {ALL_TASK_PRIORITIES.map((p) => (
                   <option key={p} value={p}>
@@ -915,7 +928,7 @@ export function AllTasksPage() {
             </div>
 
             <div>
-              <label htmlFor="alltasks-create-due" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="alltasks-create-due" className="block text-xs font-medium text-ink-secondary mb-1.5">
                 Due Date
               </label>
               <input
@@ -923,25 +936,25 @@ export function AllTasksPage() {
                 type="date"
                 value={createDueDate}
                 onChange={(e) => setCreateDueDate(e.target.value)}
-                className="w-full rounded-md border border-slate-200 px-3 py-1.5 font-mono text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                className={`${modalInputClass} font-mono text-xs`}
               />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-slate-700">
+              <span className="text-xs font-medium text-ink-secondary">
                 Assignees (Project Members Only)
               </span>
-              <span className="font-mono text-[11px] text-slate-400">
+              <span className="font-mono text-[11px] text-ink-muted">
                 {createAssigneeIds.length} selected
               </span>
             </div>
-            <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
+            <div className="max-h-36 overflow-y-auto rounded-lg border border-line divide-y divide-line">
               {loadingCreateProject ? (
-                <div className="px-3 py-2.5 text-xs text-slate-500">Loading project members...</div>
+                <div className="px-3 py-2.5 text-xs text-ink-secondary">Loading project members...</div>
               ) : !createProjectDetail || createProjectDetail.members.length === 0 ? (
-                <div className="px-3 py-2.5 text-xs text-slate-500">
+                <div className="px-3 py-2.5 text-xs text-ink-secondary">
                   No project members available in this project.
                 </div>
               ) : (
@@ -950,19 +963,19 @@ export function AllTasksPage() {
                   return (
                     <label
                       key={member.userId}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleCreateAssignee(member.userId)}
-                          className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                          className="rounded border-line-strong text-accent focus:ring-accent/30"
                         />
                         <UserAvatar user={member} size="xs" />
-                        <span className="font-medium text-slate-800 truncate">{member.fullName}</span>
+                        <span className="font-medium text-ink truncate">{member.fullName}</span>
                       </div>
-                      <span className="font-mono text-[10px] text-slate-400">{member.role}</span>
+                      <span className="font-mono text-[10px] text-ink-muted">{member.role}</span>
                     </label>
                   );
                 })
@@ -970,18 +983,18 @@ export function AllTasksPage() {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+          <div className="pt-3 border-t border-line flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCreateTaskOpen(false)}
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={creatingTask || !createProjectId}
-              className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
             >
               {creatingTask ? 'Creating...' : 'Create Task'}
             </button>

@@ -3,47 +3,56 @@ import type { Role, TaskPriority, TaskStatus, UserSummary } from '../../types/ap
 const STATUS_STYLES: Record<TaskStatus, { label: string; classes: string; dot: string }> = {
   BACKLOG: {
     label: 'Backlog',
-    classes: 'bg-slate-100 text-slate-700 border-slate-200',
-    dot: 'bg-slate-400',
+    classes:
+      'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800/80 dark:text-stone-300 dark:border-stone-700',
+    dot: 'bg-stone-400 dark:bg-stone-500',
   },
   IN_PROGRESS: {
     label: 'In Progress',
-    classes: 'bg-blue-50 text-blue-700 border-blue-200',
-    dot: 'bg-blue-500',
+    classes:
+      'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/55 dark:text-sky-300 dark:border-sky-800/60',
+    dot: 'bg-sky-500 dark:bg-sky-400',
   },
   IN_REVIEW: {
     label: 'In Review',
-    classes: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    dot: 'bg-indigo-500',
+    classes:
+      'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/55 dark:text-amber-300 dark:border-amber-800/60',
+    dot: 'bg-amber-500 dark:bg-amber-400',
   },
   BLOCKED: {
     label: 'Blocked',
-    classes: 'bg-rose-50 text-rose-700 border-rose-200',
-    dot: 'bg-rose-500',
+    classes:
+      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/55 dark:text-rose-300 dark:border-rose-800/60',
+    dot: 'bg-rose-500 dark:bg-rose-400',
   },
   DONE: {
     label: 'Done',
-    classes: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    dot: 'bg-emerald-500',
+    classes:
+      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/55 dark:text-emerald-300 dark:border-emerald-800/60',
+    dot: 'bg-emerald-500 dark:bg-emerald-400',
   },
 };
 
 const PRIORITY_STYLES: Record<TaskPriority, { label: string; classes: string }> = {
   URGENT: {
     label: 'Urgent',
-    classes: 'bg-rose-50 text-rose-700 border-rose-200',
+    classes:
+      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/55 dark:text-rose-300 dark:border-rose-800/60',
   },
   HIGH: {
     label: 'High',
-    classes: 'bg-amber-50 text-amber-700 border-amber-200',
+    classes:
+      'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/55 dark:text-amber-300 dark:border-amber-800/60',
   },
   MEDIUM: {
     label: 'Medium',
-    classes: 'bg-slate-100 text-slate-700 border-slate-200',
+    classes:
+      'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800/80 dark:text-stone-300 dark:border-stone-700',
   },
   LOW: {
     label: 'Low',
-    classes: 'bg-slate-50 text-slate-500 border-slate-200',
+    classes:
+      'bg-stone-50 text-stone-500 border-stone-200 dark:bg-stone-900/70 dark:text-stone-400 dark:border-stone-800',
   },
 };
 
@@ -74,10 +83,10 @@ export function RoleBadge({ role }: { role: Role }) {
   const isManager = role === 'MANAGER';
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded border font-mono text-[11px] font-semibold tracking-wide ${
+      className={`inline-flex items-center px-2 py-0.5 rounded-md border font-mono text-[11px] font-semibold tracking-wide ${
         isManager
-          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-          : 'bg-teal-50 text-teal-700 border-teal-200'
+          ? 'bg-amber-100/80 text-amber-900 border-amber-300/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+          : 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/55 dark:text-teal-300 dark:border-teal-800/60'
       }`}
     >
       {role}
@@ -109,8 +118,8 @@ export function UserAvatar({
   return (
     <span
       title={user.fullName}
-      style={{ backgroundColor: user.avatarColor || '#475569' }}
-      className={`inline-flex items-center justify-center rounded-full text-white font-semibold shrink-0 ring-1 ring-white ${sizeClass}`}
+      style={{ backgroundColor: user.avatarColor || '#78716C' }}
+      className={`inline-flex items-center justify-center rounded-full text-white font-semibold shrink-0 ring-1 ring-surface ${sizeClass}`}
     >
       {initials || '?'}
     </span>
@@ -133,11 +142,11 @@ export const ALL_TASK_PRIORITIES: TaskPriority[] = [
 ];
 
 export const STATUS_BAR_COLORS: Record<TaskStatus, string> = {
-  BACKLOG: 'bg-slate-400',
-  IN_PROGRESS: 'bg-blue-500',
-  IN_REVIEW: 'bg-indigo-500',
-  BLOCKED: 'bg-rose-500',
-  DONE: 'bg-emerald-500',
+  BACKLOG: 'bg-stone-400 dark:bg-stone-500',
+  IN_PROGRESS: 'bg-sky-500 dark:bg-sky-400',
+  IN_REVIEW: 'bg-amber-500 dark:bg-amber-400',
+  BLOCKED: 'bg-rose-500 dark:bg-rose-400',
+  DONE: 'bg-emerald-500 dark:bg-emerald-400',
 };
 
 export function getStatusLabel(status: TaskStatus): string {

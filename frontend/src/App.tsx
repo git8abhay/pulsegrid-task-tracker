@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -27,8 +28,11 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <span className="font-mono text-xs text-slate-500">Authenticating session...</span>
+      <div className="min-h-screen bg-canvas text-ink flex items-center justify-center p-4">
+        <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 shadow-card">
+          <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
+          <span className="font-mono text-xs text-ink-secondary">Authenticating session...</span>
+        </div>
       </div>
     );
   }
@@ -62,11 +66,13 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <RouterProvider>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </RouterProvider>
+    <ThemeProvider>
+      <RouterProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </RouterProvider>
+    </ThemeProvider>
   );
 }
 

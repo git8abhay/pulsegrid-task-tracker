@@ -367,39 +367,46 @@ export function TaskDetailDrawer({
     .map((b) => b.taskKey)
     .join(', ')}`;
 
+  const inputClass =
+    'w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors';
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-slate-900/30" onClick={onClose} aria-hidden="true" />
+      <div
+        className="fixed inset-0 bg-stone-950/40 dark:bg-black/65 backdrop-blur-[1px]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
 
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={task ? `Task ${task.taskKey}` : 'Task Detail'}
-        className="relative z-10 w-full max-w-2xl bg-white border-l border-slate-200 h-full flex flex-col"
+        className="relative z-10 w-full sm:max-w-xl bg-surface border-l border-line shadow-elevated h-full flex flex-col"
       >
         {/* Top Drawer Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-white">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line bg-surface-chrome/60 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
             {task ? (
               <>
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded border border-slate-200 bg-slate-50 text-slate-900">
+                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md border border-line bg-surface text-ink">
                   {task.taskKey}
                 </span>
                 <Link
                   to={`/projects/${task.projectId}`}
                   onClick={onClose}
-                  className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline truncate"
+                  className="text-xs font-medium text-ink-secondary hover:text-accent hover:underline truncate"
                 >
                   {task.projectKey} · {task.projectName}
                 </Link>
                 {task.overdue && (
-                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700">
+                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/55 dark:text-rose-300">
                     OVERDUE
                   </span>
                 )}
               </>
             ) : (
-              <span className="text-sm font-semibold text-slate-900">Task Detail</span>
+              <span className="text-sm font-semibold text-ink">Task Detail</span>
             )}
           </div>
 
@@ -408,10 +415,10 @@ export function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-surface px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-800/60 dark:text-rose-300 dark:hover:bg-rose-950/50 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete Task
+                <span className="hidden xs:inline sm:inline">Delete Task</span>
               </button>
             )}
 
@@ -419,7 +426,7 @@ export function TaskDetailDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close task drawer"
-              className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+              className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-hover transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
@@ -428,8 +435,8 @@ export function TaskDetailDrawer({
 
         {/* Delete confirmation banner (Manager only) */}
         {confirmDelete && task && isManager && (
-          <div className="px-5 py-2.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 shrink-0">
-            <span className="text-xs font-medium text-rose-900">
+          <div className="px-4 sm:px-5 py-2.5 bg-rose-50 dark:bg-rose-950/50 border-b border-rose-200 dark:border-rose-800/60 flex items-center justify-between gap-3 flex-wrap shrink-0">
+            <span className="text-xs font-medium text-rose-900 dark:text-rose-200">
               Permanently delete <span className="font-mono font-semibold">{task.taskKey}</span> and
               its audit timeline?
             </span>
@@ -438,7 +445,7 @@ export function TaskDetailDrawer({
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 disabled={deleting}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover transition-colors"
               >
                 Cancel
               </button>
@@ -446,7 +453,7 @@ export function TaskDetailDrawer({
                 type="button"
                 onClick={() => void handleDeleteTask()}
                 disabled={deleting}
-                className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50 transition-colors"
               >
                 {deleting ? 'Deleting...' : 'Confirm Delete'}
               </button>
@@ -455,53 +462,53 @@ export function TaskDetailDrawer({
         )}
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
           {loading && !task ? (
-            <div className="py-16 text-center text-xs text-slate-500">
+            <div className="py-16 text-center text-xs text-ink-secondary">
               Loading task details, dependencies, and timeline...
             </div>
           ) : loadError ? (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
               {loadError}
             </div>
           ) : task ? (
             <>
               {deleteError && (
-                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                   <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   <span>{deleteError}</span>
                 </div>
               )}
 
               {/* State Machine & Legal Transitions */}
-              <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+              <section className="rounded-xl border border-line bg-surface-subtle/50 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
                       Current Status
                     </span>
                     <StatusBadge status={task.status} />
                     {task.status === 'BLOCKED' && task.previousStatusBeforeBlock && (
-                      <span className="text-[11px] text-slate-500 font-mono">
+                      <span className="text-[11px] text-ink-muted font-mono">
                         (was {getStatusLabel(task.previousStatusBeforeBlock)})
                       </span>
                     )}
                   </div>
 
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span className="font-mono text-[11px] text-ink-muted">
                     Updated {formatTimestamp(task.updatedAt)}
                   </span>
                 </div>
 
                 {transitionError && (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                     <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                     <span>{transitionError}</span>
                   </div>
                 )}
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-medium text-slate-500 mr-1">
+                  <span className="text-[11px] font-medium text-ink-secondary mr-1">
                     Legal transitions:
                   </span>
                   {task.allowedTransitions.map((targetStatus) => {
@@ -516,12 +523,12 @@ export function TaskDetailDrawer({
 
                     const buttonClasses =
                       targetStatus === 'BLOCKED'
-                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/55 dark:text-rose-300 dark:hover:bg-rose-900/50'
                         : isUnblock
-                          ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                          ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/50'
                           : targetStatus === 'DONE'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-100';
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/55 dark:text-emerald-300 dark:hover:bg-emerald-900/50'
+                            : 'border-line bg-surface text-ink hover:bg-surface-hover hover:border-line-strong';
 
                     return (
                       <button
@@ -530,7 +537,7 @@ export function TaskDetailDrawer({
                         disabled={isDoneBlocked || transitioningTo !== null}
                         title={isDoneBlocked ? unfinishedBlockerTooltip : undefined}
                         onClick={() => void handleStatusTransition(targetStatus)}
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${buttonClasses}`}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${buttonClasses}`}
                       >
                         {isUnblock && <Unlock className="h-3 w-3" />}
                         {busy ? 'Updating...' : label}
@@ -543,7 +550,7 @@ export function TaskDetailDrawer({
                       type="button"
                       disabled
                       title={unfinishedBlockerTooltip}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-400 cursor-not-allowed"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 py-1 text-xs font-medium text-ink-muted cursor-not-allowed"
                     >
                       <Lock className="h-3 w-3" />
                       Move to Done
@@ -552,7 +559,7 @@ export function TaskDetailDrawer({
                 </div>
 
                 {showDisabledDoneForBlockers && (
-                  <p className="text-[11px] text-rose-700 font-mono">
+                  <p className="text-[11px] text-rose-700 dark:text-rose-300 font-mono">
                     Cannot move to Done while blocked by unfinished tasks:{' '}
                     {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
                   </p>
@@ -562,14 +569,14 @@ export function TaskDetailDrawer({
               {/* Editable Task Details Form */}
               <form onSubmit={handleSaveFields} className="space-y-4">
                 {saveError && (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                     <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                     <span>{saveError}</span>
                   </div>
                 )}
 
                 {saveSuccess && (
-                  <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 flex items-center gap-1.5">
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-800/60 dark:bg-emerald-950/50 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5" />
                     Changes saved and recorded in timeline.
                   </div>
@@ -578,7 +585,7 @@ export function TaskDetailDrawer({
                 <div>
                   <label
                     htmlFor="drawer-task-title"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-ink-secondary mb-1.5"
                   >
                     Title
                   </label>
@@ -592,14 +599,14 @@ export function TaskDetailDrawer({
                       setTitle(e.target.value);
                       setSaveSuccess(false);
                     }}
-                    className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-900 focus:outline-none focus:border-slate-400"
+                    className={`${inputClass} text-sm font-medium`}
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="drawer-task-desc"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-ink-secondary mb-1.5"
                   >
                     Description
                   </label>
@@ -612,7 +619,7 @@ export function TaskDetailDrawer({
                       setSaveSuccess(false);
                     }}
                     placeholder="Acceptance criteria, links, or technical notes..."
-                    className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                    className={`${inputClass} py-2 text-xs`}
                   />
                 </div>
 
@@ -620,7 +627,7 @@ export function TaskDetailDrawer({
                   <div>
                     <label
                       htmlFor="drawer-task-priority"
-                      className="block text-xs font-medium text-slate-700 mb-1"
+                      className="block text-xs font-medium text-ink-secondary mb-1.5"
                     >
                       Priority
                     </label>
@@ -631,7 +638,7 @@ export function TaskDetailDrawer({
                         setPriority(e.target.value as TaskPriority);
                         setSaveSuccess(false);
                       }}
-                      className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                      className={`${inputClass} text-xs`}
                     >
                       {ALL_TASK_PRIORITIES.map((p) => (
                         <option key={p} value={p}>
@@ -644,7 +651,7 @@ export function TaskDetailDrawer({
                   <div>
                     <label
                       htmlFor="drawer-task-due"
-                      className="block text-xs font-medium text-slate-700 mb-1"
+                      className="block text-xs font-medium text-ink-secondary mb-1.5"
                     >
                       Due Date
                     </label>
@@ -657,7 +664,7 @@ export function TaskDetailDrawer({
                           setDueDate(e.target.value);
                           setSaveSuccess(false);
                         }}
-                        className="flex-1 rounded-md border border-slate-200 px-3 py-1.5 font-mono text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                        className={`${inputClass} flex-1 font-mono text-xs`}
                       />
                       {dueDate && (
                         <button
@@ -667,7 +674,7 @@ export function TaskDetailDrawer({
                             setSaveSuccess(false);
                           }}
                           title="Clear due date"
-                          className="rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-50"
+                          className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
                         >
                           Clear
                         </button>
@@ -679,20 +686,20 @@ export function TaskDetailDrawer({
                 {/* Assignees restricted to project members */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-medium text-slate-700">
+                    <span className="text-xs font-medium text-ink-secondary">
                       Assignees (Project Members Only)
                     </span>
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] text-ink-muted">
                       {assigneeIds.length} assigned
                     </span>
                   </div>
-                  <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
+                  <div className="max-h-36 overflow-y-auto rounded-lg border border-line divide-y divide-line">
                     {project?.members.map((member) => {
                       const checked = assigneeIds.includes(member.userId);
                       return (
                         <label
                           key={member.userId}
-                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover cursor-pointer transition-colors"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <input
@@ -702,14 +709,14 @@ export function TaskDetailDrawer({
                                 toggleAssignee(member.userId);
                                 setSaveSuccess(false);
                               }}
-                              className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                              className="rounded border-line-strong text-accent focus:ring-accent/30"
                             />
                             <UserAvatar user={member} size="xs" />
-                            <span className="font-medium text-slate-800 truncate">
+                            <span className="font-medium text-ink truncate">
                               {member.fullName}
                             </span>
                           </div>
-                          <span className="font-mono text-[10px] text-slate-400">
+                          <span className="font-mono text-[10px] text-ink-muted">
                             {member.role}
                           </span>
                         </label>
@@ -718,15 +725,15 @@ export function TaskDetailDrawer({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <div className="font-mono text-[11px] text-slate-400">
+                <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                  <div className="font-mono text-[11px] text-ink-muted">
                     Created {formatTimestamp(task.createdAt)}
                     {task.completedAt && ` · Completed ${formatTimestamp(task.completedAt)}`}
                   </div>
                   <button
                     type="submit"
                     disabled={!isDirty || saving || !title.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
                   >
                     <Save className="h-3.5 w-3.5" />
                     {saving ? 'Saving...' : 'Save Changes'}
@@ -735,31 +742,31 @@ export function TaskDetailDrawer({
               </form>
 
               {/* Blockers Section */}
-              <section className="pt-4 border-t border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
+              <section className="pt-4 border-t border-line space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <Link2 className="h-4 w-4 text-slate-500" />
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                    <Link2 className="h-4 w-4 text-ink-muted" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                       Blocking Dependencies ({task.blockers.length})
                     </h3>
                   </div>
-                  <span className="text-[11px] text-slate-400">Same project · DFS cycle-safe</span>
+                  <span className="text-[11px] text-ink-muted">Same project · DFS cycle-safe</span>
                 </div>
 
                 {blockerError && (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                     <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
                     <span>{blockerError}</span>
                   </div>
                 )}
 
                 {task.blockers.length === 0 ? (
-                  <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-500">
+                  <div className="rounded-lg border border-line bg-surface-subtle/50 px-3 py-2.5 text-xs text-ink-secondary">
                     No blocking tasks. Add a prerequisite task below if this item depends on another
                     task in {task.projectKey}.
                   </div>
                 ) : (
-                  <ul className="rounded-md border border-slate-200 divide-y divide-slate-100">
+                  <ul className="rounded-lg border border-line divide-y divide-line">
                     {task.blockers.map((blocker) => (
                       <li
                         key={blocker.id}
@@ -770,16 +777,16 @@ export function TaskDetailDrawer({
                             <button
                               type="button"
                               onClick={() => onSelectTask(blocker.id)}
-                              className="font-mono font-semibold text-slate-900 hover:underline shrink-0"
+                              className="font-mono font-semibold text-accent hover:underline shrink-0"
                             >
                               {blocker.taskKey}
                             </button>
                           ) : (
-                            <span className="font-mono font-semibold text-slate-900 shrink-0">
+                            <span className="font-mono font-semibold text-ink shrink-0">
                               {blocker.taskKey}
                             </span>
                           )}
-                          <span className="text-slate-700 truncate">{blocker.title}</span>
+                          <span className="text-ink-secondary truncate">{blocker.title}</span>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
@@ -791,7 +798,7 @@ export function TaskDetailDrawer({
                             onClick={() => void handleRemoveBlocker(blocker.id)}
                             title={`Remove blocker ${blocker.taskKey}`}
                             aria-label={`Remove blocker ${blocker.taskKey}`}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                            className="p-1 rounded-md text-ink-muted hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-40 transition-colors"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -801,7 +808,7 @@ export function TaskDetailDrawer({
                   </ul>
                 )}
 
-                <form onSubmit={handleAddBlocker} className="flex items-center gap-2">
+                <form onSubmit={handleAddBlocker} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <select
                     aria-label="Add blocking task"
                     value={selectedBlockerId}
@@ -809,7 +816,7 @@ export function TaskDetailDrawer({
                       setSelectedBlockerId(e.target.value);
                       setBlockerError(null);
                     }}
-                    className="flex-1 min-w-0 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-slate-400"
+                    className={`${inputClass} flex-1 min-w-0 text-xs`}
                   >
                     <option value="">
                       {blockerCandidates.length === 0
@@ -825,7 +832,7 @@ export function TaskDetailDrawer({
                   <button
                     type="submit"
                     disabled={!selectedBlockerId || addingBlocker}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 shrink-0"
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover hover:border-line-strong disabled:opacity-40 shrink-0 transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {addingBlocker ? 'Adding...' : 'Add Blocker'}
@@ -834,12 +841,12 @@ export function TaskDetailDrawer({
               </section>
 
               {/* Append-Only Activity Timeline */}
-              <section className="pt-4 border-t border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <section className="pt-4 border-t border-line space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                     Activity Timeline ({timeline.length})
                   </h3>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10px] text-ink-muted">
                     APPEND-ONLY AUDIT LOG
                   </span>
                 </div>
@@ -852,24 +859,24 @@ export function TaskDetailDrawer({
 
                 <form onSubmit={handleAddComment} className="pt-2 space-y-2">
                   {commentError && (
-                    <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                       <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                       <span>{commentError}</span>
                     </div>
                   )}
-                  <div className="flex gap-2 items-start">
+                  <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start">
                     <textarea
                       rows={2}
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
                       placeholder="Write an immutable comment on this task..."
                       aria-label="Add comment"
-                      className="flex-1 rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+                      className={`${inputClass} flex-1 py-2 text-xs`}
                     />
                     <button
                       type="submit"
                       disabled={!commentText.trim() || postingComment}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40 shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" />
                       {postingComment ? 'Posting...' : 'Comment'}
@@ -894,17 +901,17 @@ function TimelineRow({ entry }: { entry: TaskActivityLog }) {
 
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2 flex-wrap">
-          <div className="text-slate-700 leading-snug">
-            <span className="font-semibold text-slate-900">{entry.actor.fullName}</span>{' '}
+          <div className="text-ink-secondary leading-snug">
+            <span className="font-semibold text-ink">{entry.actor.fullName}</span>{' '}
             <TimelineSummary entry={entry} />
           </div>
-          <span className="font-mono text-[10px] text-slate-400 shrink-0">
+          <span className="font-mono text-[10px] text-ink-muted shrink-0">
             {formatTimestamp(entry.createdAt)}
           </span>
         </div>
 
         {entry.eventType === 'COMMENT' && entry.commentText && (
-          <div className="mt-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
+          <div className="mt-1.5 rounded-lg border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
             {entry.commentText}
           </div>
         )}
@@ -921,11 +928,11 @@ function TimelineSummary({ entry }: { entry: TaskActivityLog }) {
       return (
         <span className="inline-flex items-center gap-1 flex-wrap">
           <span>changed status</span>
-          <span className="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-subtle text-ink-secondary">
             {entry.oldValue}
           </span>
-          <ArrowRight className="h-3 w-3 text-slate-400 inline" />
-          <span className="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-900 text-white">
+          <ArrowRight className="h-3 w-3 text-ink-muted inline" />
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-accent-soft text-accent-text border border-accent-border font-medium">
             {entry.newValue}
           </span>
         </span>
@@ -934,13 +941,13 @@ function TimelineSummary({ entry }: { entry: TaskActivityLog }) {
       return (
         <span className="inline-flex items-center gap-1 flex-wrap">
           <span>
-            updated <span className="font-mono font-medium text-slate-900">{entry.fieldName}</span>
+            updated <span className="font-mono font-medium text-ink">{entry.fieldName}</span>
           </span>
-          <span className="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 line-through max-w-[160px] truncate">
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-subtle text-ink-muted line-through max-w-[160px] truncate">
             {entry.oldValue ?? 'empty'}
           </span>
-          <ArrowRight className="h-3 w-3 text-slate-400 inline" />
-          <span className="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-900 max-w-[160px] truncate">
+          <ArrowRight className="h-3 w-3 text-ink-muted inline" />
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-subtle text-ink max-w-[160px] truncate">
             {entry.newValue ?? 'empty'}
           </span>
         </span>
@@ -948,27 +955,29 @@ function TimelineSummary({ entry }: { entry: TaskActivityLog }) {
     case 'ASSIGNED':
       return (
         <span>
-          assigned <span className="font-medium text-slate-900">{entry.newValue}</span>
+          assigned <span className="font-medium text-ink">{entry.newValue}</span>
         </span>
       );
     case 'UNASSIGNED':
       return (
         <span>
-          unassigned <span className="font-medium text-slate-900">{entry.oldValue}</span>
+          unassigned <span className="font-medium text-ink">{entry.oldValue}</span>
         </span>
       );
     case 'BLOCKER_ADDED':
       return (
         <span>
           added blocker{' '}
-          <span className="font-mono font-semibold text-rose-700">{entry.newValue}</span>
+          <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
+            {entry.newValue}
+          </span>
         </span>
       );
     case 'BLOCKER_REMOVED':
       return (
         <span>
           removed blocker{' '}
-          <span className="font-mono font-semibold text-slate-800">{entry.oldValue}</span>
+          <span className="font-mono font-semibold text-ink">{entry.oldValue}</span>
         </span>
       );
     case 'COMMENT':
