@@ -2,50 +2,55 @@
 
 ## Moving Pieces & Communication
 
-PulseGrid is structured as a clean two-tier web application backed by a relational database:
+PulseGrid is a two-tier web application backed by PostgreSQL:
 
 1. **Frontend SPA (`/frontend` — React 18, TypeScript, Vite, Tailwind CSS):**
-   - Renders the workspace shell, authentication flow, task/project views, bulk actions, and Recharts workload visualizations.
-   - Communicates exclusively over HTTPS/JSON with the Spring Boot API via a centralized Axios client (`src/lib/api.ts`) that attaches `Authorization: Bearer <token>` from client storage.
+   - Renders the role-aware workspace shell (`AppShell`), authentication view (`LoginPage`), portfolio analytics (`DashboardPage` using `recharts`), cross-project task explorer (`AllTasksPage` + `BulkReportModal`), personal assignment queue (`MyTasksPage`), project directory & roster controls (`ProjectsPage`, `ProjectDetailPage`), overdue alerts drawer (`AlertsDrawer`), and task detail drawer (`TaskDetailDrawer`).
+   - Uses a lightweight History API router (`src/lib/router.tsx`), React context for auth state (`src/context/AuthContext.tsx`), and a centralized Axios client (`src/lib/api.ts`) that injects `Authorization: Bearer <token>` on outgoing requests and redirects to `/login` on `401 Unauthorized` responses.
 2. **Backend REST API (`/backend` — Java 21, Spring Boot 3.4.5, Spring Security, Spring Data JPA):**
-   - **Controllers (`controller/`):** Strictly handle HTTP routing, request DTO binding (`@Valid`), response status codes, and security annotations (`@PreAuthorize`).
-   - **Services (`service/`):** Own all transactional boundaries (`@Transactional`), domain state transitions, audit logging, and persistence orchestration.
-   - **Security Layer (`security/`):** Enforces stateless JWT authentication (`JwtService`, `JwtAuthenticationFilter`) and method-level RBAC (`SecurityConfig`, `ProjectGuard`).
-   - **Global Error Handler (`exception/`):** Maps validation errors, domain rule violations, illegal state transitions, and access denials into uniform `ApiErrorResponse` JSON payloads.
+   - **Controllers (`controller/`):** Handle HTTP routing, `@Valid` request DTO validation, status codes, streaming CSV responses, and `@PreAuthorize` guards (`AuthController`, `UserController`, `ProjectController`, `TaskController`, `TaskDependencyController`, `DashboardController`, `AlertController`). Controllers strictly return immutable record DTOs or `StreamingResponseBody` — never JPA entities.
+   - **Security Layer (`security/`):** Enforces stateless JWT authentication (`JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService`), CORS configuration (`SecurityConfig` supporting comma-separated `CORS_ALLOWED_ORIGINS` without wildcard/credential conflicts), and project/task membership enforcement (`@Component("projectGuard")` via `@EnableMethodSecurity`).
+   - **Services & Domain Layer (`service/`, `domain/`):** Own `@Transactional` boundaries, pure lifecycle validation (`TaskStateMachine`), DFS cycle detection (`TaskDependencyService`), per-task `REQUIRES_NEW` bulk execution (`BulkTaskService` + `BulkTaskItemProcessor`), JPA `Specification` search & RFC 4180 CSV export (`TaskSearchService` + `TaskSpecifications`), portfolio metrics (`DashboardService`), due-date-bound alerts (`AlertService`), and append-only audit logging (`TaskActivityLogger`).
+   - **Global Error Handler (`exception/`):** Translates Bean Validation errors, `IllegalStateTransitionException`, `DomainRuleException`, `DuplicateResourceException`, `ResourceNotFoundException`, and security denials into uniform `ApiErrorResponse` JSON payloads.
 3. **Database (PostgreSQL):**
-   - Stores users, projects, memberships, tasks, assignees, dependencies, append-only activity logs, and overdue alert dismissals.
-   - All schema constraints, indexes, and foreign keys are mapped via JPA entities (`domain/entity/`) with `spring.jpa.open-in-view: false`.
+   - Stores 8 relational tables (`users`, `projects`, `project_members`, `tasks`, `task_assignees`, `task_dependencies`, `task_activity_logs`, `alert_dismissals`) mapped via JPA with `spring.jpa.open-in-view: false`.
 
 ---
 
 ## Where Each Piece Runs
 
 - **Local Development:**
-  - Frontend Vite dev server on `http://localhost:5173`.
-  - Backend Spring Boot embedded Tomcat on `http://localhost:8080`, configured via environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
-  - PostgreSQL running locally on port `5432` (database `pulsegrid`).
-- **Target Free-Tier Deployment:**
-  - Frontend static bundle (`npm run build`) on **Vercel**.
-  - Backend Spring Boot container/service on **Render**.
-  - Managed PostgreSQL instance on **Supabase** (or Render Postgres), wired via environment variables.
+  - Frontend Vite dev server on `http://localhost:5173` (`VITE_API_BASE_URL` defaults to `http://localhost:8080/api`).
+  - Backend Spring Boot embedded Tomcat on `http://localhost:8080`, configured via environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `PORT`).
+  - PostgreSQL on `localhost:5432` (database `pulsegrid`).
+- **Free-Tier Cloud Deployment:**
+  - **Frontend:** Static production bundle (`npm run build`) hosted on **Vercel** with `frontend/vercel.json` rewriting all routes to `/index.html` so direct URL loads and browser refreshes on SPA routes never 404.
+  - **Backend:** Multi-stage Docker build (`backend/Dockerfile` using `eclipse-temurin:21-jdk-alpine` -> `eclipse-temurin:21-jre-alpine`, binding to `${PORT:-8080}`) deployed on **Render**.
+  - **Database:** Managed PostgreSQL instance on **Supabase** (or Render Postgres), connected via `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` environment variables.
 
 ---
 
-## Representative Request Path (End-to-End)
+## End-to-End Request Trace: Bulk Task Status Update (`POST /api/tasks/bulk`)
 
-### Example: Authenticated User Request (`GET /api/auth/me` or Guarded Project/Task Request)
-
-1. The browser sends `GET /api/auth/me` with `Authorization: Bearer <jwt>` (preflighted via CORS against `CORS_ALLOWED_ORIGINS`).
-2. `JwtAuthenticationFilter` (`OncePerRequestFilter`) extracts the bearer token, validates its HMAC-SHA256 signature and expiration via `JwtService`, extracts the `sub` UUID, and loads `UserPrincipal` through `CustomUserDetailsService.loadUserById`.
-3. `SecurityContextHolder` is populated with `UserPrincipal` and `ROLE_MANAGER` or `ROLE_MEMBER`.
-4. For project/task endpoints annotated with `@PreAuthorize("hasRole('MANAGER')")` or `@PreAuthorize("@projectGuard.canAccessProject(#projectId, authentication)")`, Spring's `MethodSecurityInterceptor` invokes `ProjectGuard` before entering the controller. If a `MEMBER` attempts to access a project they do not belong to, `AccessDeniedException` is thrown and formatted as HTTP `403 Forbidden` JSON (`ApiErrorResponse`).
-5. Once authorized, the controller delegates to the `@Service` layer (`AuthService`), which executes inside a `@Transactional(readOnly = true)` boundary, queries the repository, maps to an immutable record DTO (`UserSummaryDto`), and returns HTTP `200 OK` JSON.
+1. **Client Dispatch:** On `AllTasksPage`, a user selects multiple tasks (e.g., `FIN-CORE-5` which is `BLOCKED` or has an unfinished blocker, and `FIN-CORE-6` which is `IN_REVIEW`), chooses **Change Status → DONE**, and submits. `src/lib/api.ts` sends `POST /api/tasks/bulk` with `{ "taskIds": [...], "action": "CHANGE_STATUS", "status": "DONE" }` and `Authorization: Bearer <jwt>`.
+2. **CORS & Authentication Filter:** `SecurityConfig` validates the request `Origin` against `CORS_ALLOWED_ORIGINS`. `JwtAuthenticationFilter` (`OncePerRequestFilter`) verifies the HMAC-SHA256 JWT via `JwtService`, extracts the `sub` UUID, loads `UserPrincipal` via `CustomUserDetailsService.loadUserById`, and populates `SecurityContextHolder`.
+3. **Controller Binding:** `TaskController.bulkUpdateTasks` validates the `BulkTaskRequest` payload (`@Valid`) and passes `request` + `@AuthenticationPrincipal UserPrincipal` to `BulkTaskService.executeBulk`.
+4. **Action Validation & Per-Item Isolation:** `BulkTaskService` verifies `request.status() != null`, deduplicates `taskIds` with a `LinkedHashSet`, and iterates through each `taskId` calling `BulkTaskItemProcessor.processTask` across a Spring AOP proxy boundary (`@Transactional(propagation = Propagation.REQUIRES_NEW)`).
+5. **Authorization, Domain Rules & Persistence (Per Task):**
+   - Loads `Task` by ID (throws `BulkItemFailureException` if missing).
+   - Verifies visibility: `MANAGER` can mutate any task; `MEMBER` must exist in `project_members` for `task.getProject().getId()`.
+   - Loads prerequisite blockers via `taskDependencyRepository.findByTaskIdWithBlockingTask(task.getId())`.
+   - Invokes `TaskStateMachine.transition(task, TaskStatus.DONE, blockingTasks)`:
+     - For `FIN-CORE-6` (no unfinished blockers, currently `IN_REVIEW`): sets `completedAt = Instant.now()`, transitions `status = DONE`, calls `TaskActivityLogger.logStatusChange(...)` to append a `STATUS_CHANGED` `TaskActivityLog` row, saves `Task`, and commits this `REQUIRES_NEW` transaction.
+     - For `FIN-CORE-5` (blocked or has unfinished blocker `FIN-CORE-4`): `TaskStateMachine` throws `IllegalStateTransitionException` detailing the legal moves or unfinished blocker keys. `BulkTaskItemProcessor` catches it and throws `BulkItemFailureException(taskKey, reason)`, causing Spring to roll back **only** that item's `REQUIRES_NEW` transaction.
+6. **Response Aggregation & UI Feedback:** `BulkTaskService` catches `BulkItemFailureException` per item, increments `succeededCount` / `failedCount`, and returns `200 OK` with `BulkTaskResponse { totalRequested, succeededCount, failedCount, results }`. The React UI opens `BulkReportModal`, showing per-task success and exact rejection reasons, and refreshes the task table and overdue alerts badge.
 
 ---
 
-## What We Decided *Not* to Build (Phase 1 Scope)
+## Explicit Scope Boundaries (What We Decided *Not* to Build)
 
-- **Self-service public user registration (`POST /api/auth/register`):** PulseGrid is an internal agency tool where accounts and roles (`MANAGER` vs `MEMBER`) are provisioned/seeded rather than open to public sign-up.
-- **Refresh token rotation / server-side session store:** Stateless short-lived JWTs (24h default) keep horizontal scaling and free-tier deployment simple without Redis or session tables.
-- **WebSockets / real-time push:** Standard request/response REST endpoints + explicit UI refreshes avoid socket connection overhead on free-tier hosts that sleep when idle.
-- **Flyway migration scripts (Phase 1):** Using `spring.jpa.hibernate.ddl-auto: ${DDL_AUTO:update}` during rapid Phase 1–2 schema iteration; Flyway can be introduced once schema columns stabilize.
+- **Public self-registration (`POST /api/auth/register`):** PulseGrid models an internal delivery workspace where accounts and `MANAGER` / `MEMBER` roles are provisioned/seeded rather than open to arbitrary internet sign-ups.
+- **Refresh token rotation / Redis session store:** Stateless 24-hour HMAC-SHA256 JWTs avoid extra infrastructure and keep free-tier deployment self-contained.
+- **WebSockets / Server-Sent Events:** Standard REST request/response updates paired with explicit UI query refreshes avoid idle socket pressure on sleeping free-tier instances.
+- **Flyway/Liquibase SQL migrations:** `ddl-auto: update` accelerated schema evolution across Phases 1–2; introducing versioned Flyway migrations is the immediate next production hardening step before multi-developer schema changes.
+- **Optional stretch extras outside DFS cycle detection:** Drag-and-drop Kanban boards, time tracking, saved filter presets, @-mentions, email digests, and custom fields were intentionally left out to keep all 10 required goals complete and thoroughly tested.
