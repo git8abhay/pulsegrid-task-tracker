@@ -1,0 +1,242 @@
+package com.pulsegrid.service;
+
+import com.pulsegrid.domain.entity.Project;
+import com.pulsegrid.domain.entity.Task;
+import com.pulsegrid.domain.entity.TaskActivityLog;
+import com.pulsegrid.domain.entity.TaskAssignee;
+import com.pulsegrid.domain.entity.TaskAssigneeId;
+import com.pulsegrid.domain.entity.TaskDependency;
+import com.pulsegrid.domain.entity.User;
+import com.pulsegrid.domain.enums.TaskStatus;
+import com.pulsegrid.domain.service.TaskStateMachine;
+import com.pulsegrid.dto.task.CreateTaskRequest;
+import com.pulsegrid.dto.task.TaskActivityLogDto;
+import com.pulsegrid.dto.task.TaskDto;
+import com.pulsegrid.dto.task.UpdateTaskRequest;
+import com.pulsegrid.exception.DomainRuleException;
+import com.pulsegrid.exception.ResourceNotFoundException;
+import com.pulsegrid.repository.AlertDismissalRepository;
+import com.pulsegrid.repository.ProjectMemberRepository;
+import com.pulsegrid.repository.ProjectRepository;
+import com.pulsegrid.repository.TaskActivityLogRepository;
+import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskDependencyRepository;
+import com.pulsegrid.repository.TaskRepository;
+import com.pulsegrid.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Orchestrates task creation, validated updates, member-scoped assignments, deletion,
+ * and immutable timeline comments.
+ */
+@Service
+@RequiredArgsConstructor
+public class TaskService {
+
+    private final TaskRepository taskRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final TaskDependencyRepository taskDependencyRepository;
+    private final TaskActivityLogRepository taskActivityLogRepository;
+    private final AlertDismissalRepository alertDismissalRepository;
+    private final UserRepository userRepository;
+    private final TaskStateMachine taskStateMachine;
+    private final TaskActivityLogger activityLogger;
+    private final TaskDtoMapper taskDtoMapper;
+    private final EntityManager entityManager;
+
+    @Transactional(readOnly = true)
+    public List<TaskDto> listTasksByProject(UUID projectId) {
+        if (!projectRepository.existsById(projectId)) {
+            throw new ResourceNotFoundException("Project not found: " + projectId);
+        }
+        return taskDtoMapper.toDtos(taskRepository.findByProjectId(projectId));
+    }
+
+    @Transactional(readOnly = true)
+    public TaskDto getTask(UUID taskId) {
+        return taskDtoMapper.toDto(findTaskOrThrow(taskId));
+    }
+
+    @Transactional
+    public TaskDto createTask(UUID projectId, CreateTaskRequest request, UUID actorId) {
+        Project project = projectRepository.findByIdForUpdate(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found: " + projectId));
+        User actor = findUserOrThrow(actorId);
+
+        String taskKey = project.allocateNextTaskKey();
+        projectRepository.save(project);
+
+        Task task = Task.builder()
+                .taskKey(taskKey)
+                .project(project)
+                .title(request.title().trim())
+                .description(trimToNull(request.description()))
+                .status(TaskStatus.BACKLOG)
+                .priority(request.priority())
+                .dueDate(request.dueDate())
+                .build();
+        Task saved = taskRepository.save(task);
+        activityLogger.logCreated(saved, actor);
+
+        if (request.assigneeIds() != null && !request.assigneeIds().isEmpty()) {
+            List<User> assignees = validateAndLoadProjectMembers(project.getId(), request.assigneeIds());
+            for (User assignee : assignees) {
+                taskAssigneeRepository.save(TaskAssignee.builder()
+                        .id(new TaskAssigneeId(saved.getId(), assignee.getId()))
+                        .task(saved)
+                        .user(assignee)
+                        .build());
+                activityLogger.logAssigned(saved, actor, assignee);
+            }
+        }
+
+        return taskDtoMapper.toDto(saved);
+    }
+
+    @Transactional
+    public TaskDto updateTask(UUID taskId, UpdateTaskRequest request, UUID actorId) {
+        Task task = findTaskOrThrow(taskId);
+        User actor = findUserOrThrow(actorId);
+
+        String newTitle = request.title().trim();
+        String newDesc = trimToNull(request.description());
+        LocalDate newDueDate = request.dueDate();
+
+        activityLogger.logFieldChangeIfDifferent(task, actor, "title", task.getTitle(), newTitle);
+        activityLogger.logFieldChangeIfDifferent(task, actor, "description", task.getDescription(), newDesc);
+        activityLogger.logFieldChangeIfDifferent(
+                task, actor, "priority", task.getPriority().name(), request.priority().name()
+        );
+        activityLogger.logFieldChangeIfDifferent(
+                task,
+                actor,
+                "dueDate",
+                task.getDueDate() != null ? task.getDueDate().toString() : null,
+                newDueDate != null ? newDueDate.toString() : null
+        );
+
+        task.setTitle(newTitle);
+        task.setDescription(newDesc);
+        task.setPriority(request.priority());
+        task.setDueDate(newDueDate);
+
+        if (request.status() != task.getStatus()) {
+            TaskStatus previousStatus = task.getStatus();
+            List<Task> blockingTasks = taskDependencyRepository.findByTaskIdWithBlockingTask(taskId)
+                    .stream()
+                    .map(TaskDependency::getBlockingTask)
+                    .toList();
+            taskStateMachine.transition(task, request.status(), blockingTasks);
+            activityLogger.logStatusChange(task, actor, previousStatus.name(), task.getStatus().name());
+        }
+
+        if (request.assigneeIds() != null) {
+            syncAssignees(task, request.assigneeIds(), actor);
+        }
+
+        Task saved = taskRepository.save(task);
+        return taskDtoMapper.toDto(saved);
+    }
+
+    @Transactional
+    public void deleteTask(UUID taskId) {
+        Task task = findTaskOrThrow(taskId);
+        taskDependencyRepository.deleteAllForTask(taskId);
+        taskAssigneeRepository.deleteByIdTaskId(taskId);
+        alertDismissalRepository.deleteByTaskId(taskId);
+        entityManager.createQuery("delete from TaskActivityLog l where l.task.id = :taskId")
+                .setParameter("taskId", taskId)
+                .executeUpdate();
+        taskRepository.delete(task);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskActivityLogDto> getTimeline(UUID taskId) {
+        findTaskOrThrow(taskId);
+        return taskActivityLogRepository.findByTaskIdOrderByCreatedAtAsc(taskId)
+                .stream()
+                .map(TaskActivityLogDto::from)
+                .toList();
+    }
+
+    @Transactional
+    public TaskActivityLogDto addComment(UUID taskId, String commentText, UUID actorId) {
+        Task task = findTaskOrThrow(taskId);
+        User actor = findUserOrThrow(actorId);
+        TaskActivityLog entry = activityLogger.logComment(task, actor, commentText.trim());
+        return TaskActivityLogDto.from(entry);
+    }
+
+    private void syncAssignees(Task task, Collection<UUID> requestedIds, User actor) {
+        List<User> desiredUsers = validateAndLoadProjectMembers(task.getProject().getId(), requestedIds);
+        Set<UUID> desiredIds = desiredUsers.stream().map(User::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+
+        List<TaskAssignee> currentAssignments = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
+        Map<UUID, TaskAssignee> currentByUserId = currentAssignments.stream()
+                .collect(Collectors.toMap(ta -> ta.getUser().getId(), Function.identity()));
+
+        for (TaskAssignee existing : currentAssignments) {
+            if (!desiredIds.contains(existing.getUser().getId())) {
+                taskAssigneeRepository.delete(existing);
+                activityLogger.logUnassigned(task, actor, existing.getUser());
+            }
+        }
+
+        for (User candidate : desiredUsers) {
+            if (!currentByUserId.containsKey(candidate.getId())) {
+                taskAssigneeRepository.save(TaskAssignee.builder()
+                        .id(new TaskAssigneeId(task.getId(), candidate.getId()))
+                        .task(task)
+                        .user(candidate)
+                        .build());
+                activityLogger.logAssigned(task, actor, candidate);
+            }
+        }
+    }
+
+    private List<User> validateAndLoadProjectMembers(UUID projectId, Collection<UUID> candidateIds) {
+        Set<UUID> uniqueIds = new LinkedHashSet<>(candidateIds);
+        return uniqueIds.stream().map(userId -> {
+            User user = findUserOrThrow(userId);
+            if (!projectMemberRepository.existsByIdProjectIdAndIdUserId(projectId, userId)) {
+                throw new DomainRuleException(
+                        "User " + user.getFullName() + " cannot be assigned because they are not a member of this project."
+                );
+            }
+            return user;
+        }).toList();
+    }
+
+    private Task findTaskOrThrow(UUID taskId) {
+        return taskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found: " + taskId));
+    }
+
+    private User findUserOrThrow(UUID userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}
