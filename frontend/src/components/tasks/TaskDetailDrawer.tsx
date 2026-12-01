@@ -14,9 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import api, { extractApiErrorMessage, notifyAlertsChanged } from '../../lib/api';
+import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../../lib/api';
 import { Link } from '../../lib/router';
 import type {
+  PagedResponse,
   ProjectDetail,
   TaskActivityLog,
   TaskItem,
@@ -132,10 +133,12 @@ export function TaskDetailDrawer({
 
         const [projRes, projTasksRes] = await Promise.all([
           api.get<ProjectDetail>(`/projects/${loadedTask.projectId}`),
-          api.get<TaskItem[]>(`/projects/${loadedTask.projectId}/tasks`),
+          api.get<PagedResponse<TaskItem>>('/tasks', {
+            params: { projectId: loadedTask.projectId, size: 100 },
+          }),
         ]);
         setProject(projRes.data);
-        setProjectTasks(projTasksRes.data);
+        setProjectTasks(projTasksRes.data.content);
         setSelectedBlockerId('');
       } catch (err) {
         setLoadError(extractApiErrorMessage(err, 'Failed to load task details.'));
@@ -163,14 +166,27 @@ export function TaskDetailDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
-  const refreshTaskAndTimeline = useCallback(async (targetId: string) => {
+  const refreshTaskAndTimeline = useCallback(async (targetId: string, projectIdForRefresh?: string) => {
     const [taskRes, timelineRes] = await Promise.all([
       api.get<TaskItem>(`/tasks/${targetId}`),
       api.get<TaskActivityLog[]>(`/tasks/${targetId}/timeline`),
     ]);
-    setTask(taskRes.data);
+    const refreshedTask = taskRes.data;
+    setTask(refreshedTask);
     setTimeline(timelineRes.data);
-    return taskRes.data;
+
+    const pid = projectIdForRefresh ?? refreshedTask.projectId;
+    if (pid) {
+      const [projRes, projTasksRes] = await Promise.all([
+        api.get<ProjectDetail>(`/projects/${pid}`),
+        api.get<PagedResponse<TaskItem>>('/tasks', {
+          params: { projectId: pid, size: 100 },
+        }),
+      ]);
+      setProject(projRes.data);
+      setProjectTasks(projTasksRes.data.content);
+    }
+    return refreshedTask;
   }, []);
 
   const isDirty = useMemo(() => {
@@ -226,14 +242,13 @@ export function TaskDetailDrawer({
         status: task.status,
         assigneeIds,
       };
-      const { data } = await api.put<TaskItem>(`/tasks/${task.id}`, payload);
-      setTask(data);
-      syncFormFromTask(data);
-      const timelineRes = await api.get<TaskActivityLog[]>(`/tasks/${task.id}/timeline`);
-      setTimeline(timelineRes.data);
+      await api.put<TaskItem>(`/tasks/${task.id}`, payload);
+      const refreshed = await refreshTaskAndTimeline(task.id, task.projectId);
+      syncFormFromTask(refreshed);
       setSaveSuccess(true);
       onTaskUpdated?.();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setSaveError(extractApiErrorMessage(err, 'Failed to update task.'));
     } finally {
@@ -256,13 +271,12 @@ export function TaskDetailDrawer({
         status: targetStatus,
         assigneeIds,
       };
-      const { data } = await api.put<TaskItem>(`/tasks/${task.id}`, payload);
-      setTask(data);
-      syncFormFromTask(data);
-      const timelineRes = await api.get<TaskActivityLog[]>(`/tasks/${task.id}/timeline`);
-      setTimeline(timelineRes.data);
+      await api.put<TaskItem>(`/tasks/${task.id}`, payload);
+      const refreshed = await refreshTaskAndTimeline(task.id, task.projectId);
+      syncFormFromTask(refreshed);
       onTaskUpdated?.();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setTransitionError(extractApiErrorMessage(err, 'Status transition rejected by server.'));
     } finally {
@@ -277,10 +291,11 @@ export function TaskDetailDrawer({
     setBlockerError(null);
     try {
       await api.post(`/tasks/${task.id}/blockers/${selectedBlockerId}`);
-      await refreshTaskAndTimeline(task.id);
+      await refreshTaskAndTimeline(task.id, task.projectId);
       setSelectedBlockerId('');
       onTaskUpdated?.();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not add blocking dependency.'));
     } finally {
@@ -294,9 +309,10 @@ export function TaskDetailDrawer({
     setBlockerError(null);
     try {
       await api.delete(`/tasks/${task.id}/blockers/${blockingTaskId}`);
-      await refreshTaskAndTimeline(task.id);
+      await refreshTaskAndTimeline(task.id, task.projectId);
       onTaskUpdated?.();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not remove blocking dependency.'));
     } finally {
@@ -310,11 +326,12 @@ export function TaskDetailDrawer({
     setPostingComment(true);
     setCommentError(null);
     try {
-      const { data } = await api.post<TaskActivityLog>(`/tasks/${task.id}/comments`, {
+      await api.post<TaskActivityLog>(`/tasks/${task.id}/comments`, {
         commentText: commentText.trim(),
       });
-      setTimeline((prev) => [...prev, data]);
+      await refreshTaskAndTimeline(task.id, task.projectId);
       setCommentText('');
+      onTaskUpdated?.();
     } catch (err) {
       setCommentError(extractApiErrorMessage(err, 'Failed to post comment.'));
     } finally {
@@ -329,6 +346,7 @@ export function TaskDetailDrawer({
     try {
       await api.delete(`/tasks/${task.id}`);
       notifyAlertsChanged();
+      notifyDashboardChanged();
       onTaskDeleted?.();
       onClose();
     } catch (err) {

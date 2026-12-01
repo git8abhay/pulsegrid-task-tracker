@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, AlertTriangle, Check, Clock, RefreshCw, X, ArrowUpRight } from 'lucide-react';
-import api, { extractApiErrorMessage } from '../../lib/api';
+import api, { extractApiErrorMessage, notifyDashboardChanged } from '../../lib/api';
 import { useRouter } from '../../lib/router';
 import type { AlertsResponse, OverdueAlert, Role } from '../../types/api';
 import { PriorityBadge, StatusBadge, UserAvatar } from '../ui/Badges';
@@ -42,6 +42,7 @@ export function AlertsDrawer({
     try {
       await api.post(`/alerts/${taskId}/dismiss`);
       await onRefresh();
+      notifyDashboardChanged();
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to dismiss overdue alert.'));
     } finally {

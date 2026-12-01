@@ -4,7 +4,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { ALL_TASK_STATUSES, STATUS_BAR_COLORS, UserAvatar } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage } from '../lib/api';
+import api, { extractApiErrorMessage, notifyDashboardChanged } from '../lib/api';
 import { useRouter } from '../lib/router';
 import type { CreateProjectPayload, ProjectSummary, UserSummary } from '../types/api';
 
@@ -20,6 +20,7 @@ export function ProjectsPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [users, setUsers] = useState<UserSummary[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
   const [projectKey, setProjectKey] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -53,14 +54,18 @@ export function ProjectsPage() {
     setOwnerId(user?.id ?? '');
     setCreateError(null);
     setCreateOpen(true);
+    setLoadingUsers(true);
 
-    if (users.length === 0) {
-      try {
-        const { data } = await api.get<UserSummary[]>('/users');
-        setUsers(data);
-      } catch {
-        // Fallback to current user if directory fetch fails
+    try {
+      const { data } = await api.get<UserSummary[]>('/users');
+      setUsers(data);
+      if (!user?.id && data.length > 0) {
+        setOwnerId(data[0].id);
       }
+    } catch (err) {
+      setCreateError(extractApiErrorMessage(err, 'Failed to load staff directory.'));
+    } finally {
+      setLoadingUsers(false);
     }
   };
 
@@ -73,11 +78,12 @@ export function ProjectsPage() {
         projectKey: projectKey.trim().toUpperCase(),
         name: name.trim(),
         description: description.trim() || undefined,
-        ownerId: ownerId || undefined,
+        ownerId: ownerId || user?.id || undefined,
       };
-      const { data } = await api.post<{ id: string }>('/projects', payload);
+      await api.post('/projects', payload);
       setCreateOpen(false);
-      navigate(`/projects/${data.id}`);
+      await loadProjects();
+      notifyDashboardChanged();
     } catch (err) {
       setCreateError(extractApiErrorMessage(err, 'Could not create project.'));
     } finally {
@@ -293,11 +299,14 @@ export function ProjectsPage() {
             <select
               id="proj-owner"
               value={ownerId}
+              disabled={loadingUsers}
               onChange={(e) => setOwnerId(e.target.value)}
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400 disabled:opacity-60"
             >
-              {users.length === 0 && user && (
-                <option value={user.id}>{user.fullName}</option>
+              {users.length === 0 && (
+                <option value={user?.id ?? ''}>
+                  {loadingUsers ? 'Loading staff directory...' : user ? `${user.fullName} (${user.role})` : 'Select owner...'}
+                </option>
               )}
               {users.map((u) => (
                 <option key={u.id} value={u.id}>

@@ -26,7 +26,7 @@ import {
   getStatusLabel,
 } from '../components/ui/Badges';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage } from '../lib/api';
+import api, { DASHBOARD_REFRESH_EVENT, extractApiErrorMessage } from '../lib/api';
 import type { AssigneeWorkload, DashboardResponse } from '../types/api';
 
 export function DashboardPage() {
@@ -50,6 +50,14 @@ export function DashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    const handleRefreshDashboard = () => {
+      void loadDashboard();
+    };
+    window.addEventListener(DASHBOARD_REFRESH_EVENT, handleRefreshDashboard);
+    return () => window.removeEventListener(DASHBOARD_REFRESH_EVENT, handleRefreshDashboard);
   }, [loadDashboard]);
 
   const totalTasks = data

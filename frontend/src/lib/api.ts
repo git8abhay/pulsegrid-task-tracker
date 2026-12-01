@@ -4,9 +4,14 @@ import type { ApiErrorResponse } from '../types/api';
 export const TOKEN_STORAGE_KEY = 'pulsegrid_jwt';
 export const UNAUTHORIZED_EVENT = 'pulsegrid:unauthorized';
 export const ALERTS_REFRESH_EVENT = 'pulsegrid:refresh-alerts';
+export const DASHBOARD_REFRESH_EVENT = 'pulsegrid:refresh-dashboard';
 
 export function notifyAlertsChanged(): void {
   window.dispatchEvent(new CustomEvent(ALERTS_REFRESH_EVENT));
+}
+
+export function notifyDashboardChanged(): void {
+  window.dispatchEvent(new CustomEvent(DASHBOARD_REFRESH_EVENT));
 }
 
 const api = axios.create({

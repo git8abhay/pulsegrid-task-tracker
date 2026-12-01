@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Download,
   Link2,
+  Plus,
   RotateCcw,
   Search,
   X,
@@ -23,12 +24,13 @@ import {
   getPriorityLabel,
   getStatusLabel,
 } from '../components/ui/Badges';
-import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage, notifyAlertsChanged } from '../lib/api';
+import { Modal } from '../components/ui/Modal';
+import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../lib/api';
 import type {
   BulkTaskAction,
   BulkTaskRequest,
   BulkTaskResponse,
+  CreateTaskPayload,
   PagedResponse,
   ProjectDetail,
   ProjectSummary,
@@ -43,9 +45,6 @@ import type {
 const PAGE_SIZE = 20;
 
 export function AllTasksPage() {
-  const { user } = useAuth();
-  const isManager = user?.role === 'MANAGER';
-
   // Filter & sort state (100% server-side)
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -86,6 +85,19 @@ export function AllTasksPage() {
   // Task detail drawer state
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
+  // Create Task modal state
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
+  const [createProjectId, setCreateProjectId] = useState('');
+  const [createProjectDetail, setCreateProjectDetail] = useState<ProjectDetail | null>(null);
+  const [loadingCreateProject, setLoadingCreateProject] = useState(false);
+  const [createTitle, setCreateTitle] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
+  const [createPriority, setCreatePriority] = useState<TaskPriority>('MEDIUM');
+  const [createDueDate, setCreateDueDate] = useState('');
+  const [createAssigneeIds, setCreateAssigneeIds] = useState<string[]>([]);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [createTaskError, setCreateTaskError] = useState<string | null>(null);
+
   // Debounce search input (300ms)
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -95,54 +107,63 @@ export function AllTasksPage() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Load filter dropdown options (Members avoid /api/users which is Manager-only)
+  // Load filter dropdown options from live /projects and /users endpoints
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
       try {
-        const projRes = await api.get<ProjectSummary[]>('/projects');
-        let availableUsers: UserSummary[] = [];
-        if (isManager) {
-          const usersRes = await api.get<UserSummary[]>('/users');
-          availableUsers = usersRes.data;
-        } else {
-          const detailResponses = await Promise.all(
-            projRes.data.map((p) => api.get<ProjectDetail>(`/projects/${p.id}`))
-          );
-          const userMap = new Map<string, UserSummary>();
-          for (const res of detailResponses) {
-            for (const member of res.data.members) {
-              if (!userMap.has(member.userId)) {
-                userMap.set(member.userId, {
-                  id: member.userId,
-                  email: member.email,
-                  fullName: member.fullName,
-                  role: member.role,
-                  avatarColor: member.avatarColor,
-                });
-              }
-            }
-          }
-          availableUsers = Array.from(userMap.values()).sort((a, b) =>
-            a.fullName.localeCompare(b.fullName)
-          );
-        }
+        const [projRes, usersRes] = await Promise.all([
+          api.get<ProjectSummary[]>('/projects'),
+          api.get<UserSummary[]>('/users'),
+        ]);
         if (!cancelled) {
           setProjects(projRes.data);
-          setUsers(availableUsers);
-          if (availableUsers.length > 0) {
-            setBulkUserId((prev) => prev || availableUsers[0].id);
+          setUsers(usersRes.data);
+          if (usersRes.data.length > 0) {
+            setBulkUserId((prev) => prev || usersRes.data[0].id);
           }
         }
       } catch {
-        // Dropdowns remain empty if directory fails; main query handles error display
+        // Main query handles error display if API is unreachable
       }
     }
     void loadOptions();
     return () => {
       cancelled = true;
     };
-  }, [isManager]);
+  }, []);
+
+  // Load live project members whenever selected project changes in Create Task modal
+  useEffect(() => {
+    if (!createTaskOpen || !createProjectId) {
+      setCreateProjectDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingCreateProject(true);
+    setCreateAssigneeIds([]);
+    api
+      .get<ProjectDetail>(`/projects/${createProjectId}`)
+      .then((res) => {
+        if (!cancelled) {
+          setCreateProjectDetail(res.data);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCreateProjectDetail(null);
+          setCreateTaskError(extractApiErrorMessage(err, 'Failed to load project members.'));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingCreateProject(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [createTaskOpen, createProjectId]);
 
   const buildFilterQueryParams = useCallback(() => {
     const params: Record<string, string | number | boolean> = {
@@ -289,10 +310,54 @@ export function AllTasksPage() {
       setSelectedIds(new Set());
       await fetchTasks();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setBulkError(extractApiErrorMessage(err, 'Bulk operation request failed.'));
     } finally {
       setBulkSubmitting(false);
+    }
+  };
+
+  const openCreateTaskModal = () => {
+    const defaultProjId = projectId || projects[0]?.id || '';
+    setCreateProjectId(defaultProjId);
+    setCreateTitle('');
+    setCreateDescription('');
+    setCreatePriority('MEDIUM');
+    setCreateDueDate('');
+    setCreateAssigneeIds([]);
+    setCreateTaskError(null);
+    setCreateTaskOpen(true);
+  };
+
+  const toggleCreateAssignee = (memberId: string) => {
+    setCreateAssigneeIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createProjectId) return;
+    setCreateTaskError(null);
+    setCreatingTask(true);
+    try {
+      const payload: CreateTaskPayload = {
+        title: createTitle.trim(),
+        description: createDescription.trim() || undefined,
+        priority: createPriority,
+        dueDate: createDueDate || null,
+        assigneeIds: createAssigneeIds,
+      };
+      await api.post<TaskItem>(`/projects/${createProjectId}/tasks`, payload);
+      setCreateTaskOpen(false);
+      await fetchTasks();
+      notifyAlertsChanged();
+      notifyDashboardChanged();
+    } catch (err) {
+      setCreateTaskError(extractApiErrorMessage(err, 'Could not create task.'));
+    } finally {
+      setCreatingTask(false);
     }
   };
 
@@ -382,6 +447,17 @@ export function AllTasksPage() {
               >
                 <Download className="h-3.5 w-3.5 text-slate-500" />
                 {exporting ? 'Exporting...' : 'Export CSV'}
+              </button>
+
+              <button
+                type="button"
+                disabled={projects.length === 0}
+                onClick={openCreateTaskModal}
+                title={projects.length === 0 ? 'No visible projects available' : 'Create a new task'}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Create Task
               </button>
             </div>
           </div>
@@ -755,6 +831,163 @@ export function AllTasksPage() {
           </div>
         </div>
       )}
+
+      <Modal
+        open={createTaskOpen}
+        onClose={() => setCreateTaskOpen(false)}
+        title="Create Task"
+        subtitle="Starts in BACKLOG. Assignees are populated from the selected project's live members."
+      >
+        <form onSubmit={handleCreateTask} className="space-y-4">
+          {createTaskError && (
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+              <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+              <span>{createTaskError}</span>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="alltasks-create-project" className="block text-xs font-medium text-slate-700 mb-1">
+              Project
+            </label>
+            <select
+              id="alltasks-create-project"
+              required
+              value={createProjectId}
+              onChange={(e) => setCreateProjectId(e.target.value)}
+              className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectKey} · {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="alltasks-create-title" className="block text-xs font-medium text-slate-700 mb-1">
+              Title
+            </label>
+            <input
+              id="alltasks-create-title"
+              type="text"
+              required
+              maxLength={255}
+              value={createTitle}
+              onChange={(e) => setCreateTitle(e.target.value)}
+              placeholder="Implement reconciliation webhook retry"
+              className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="alltasks-create-desc" className="block text-xs font-medium text-slate-700 mb-1">
+              Description
+            </label>
+            <textarea
+              id="alltasks-create-desc"
+              rows={3}
+              value={createDescription}
+              onChange={(e) => setCreateDescription(e.target.value)}
+              placeholder="Acceptance criteria and technical notes..."
+              className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="alltasks-create-priority" className="block text-xs font-medium text-slate-700 mb-1">
+                Priority
+              </label>
+              <select
+                id="alltasks-create-priority"
+                value={createPriority}
+                onChange={(e) => setCreatePriority(e.target.value as TaskPriority)}
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              >
+                {ALL_TASK_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="alltasks-create-due" className="block text-xs font-medium text-slate-700 mb-1">
+                Due Date
+              </label>
+              <input
+                id="alltasks-create-due"
+                type="date"
+                value={createDueDate}
+                onChange={(e) => setCreateDueDate(e.target.value)}
+                className="w-full rounded-md border border-slate-200 px-3 py-1.5 font-mono text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-medium text-slate-700">
+                Assignees (Project Members Only)
+              </span>
+              <span className="font-mono text-[11px] text-slate-400">
+                {createAssigneeIds.length} selected
+              </span>
+            </div>
+            <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
+              {loadingCreateProject ? (
+                <div className="px-3 py-2.5 text-xs text-slate-500">Loading project members...</div>
+              ) : !createProjectDetail || createProjectDetail.members.length === 0 ? (
+                <div className="px-3 py-2.5 text-xs text-slate-500">
+                  No project members available in this project.
+                </div>
+              ) : (
+                createProjectDetail.members.map((member) => {
+                  const checked = createAssigneeIds.includes(member.userId);
+                  return (
+                    <label
+                      key={member.userId}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCreateAssignee(member.userId)}
+                          className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                        />
+                        <UserAvatar user={member} size="xs" />
+                        <span className="font-medium text-slate-800 truncate">{member.fullName}</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400">{member.role}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateTaskOpen(false)}
+              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={creatingTask || !createProjectId}
+              className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {creatingTask ? 'Creating...' : 'Create Task'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <BulkReportModal
         open={reportModalOpen}

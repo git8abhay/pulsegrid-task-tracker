@@ -24,7 +24,7 @@ import {
 } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage, notifyAlertsChanged } from '../lib/api';
+import api, { extractApiErrorMessage, notifyAlertsChanged, notifyDashboardChanged } from '../lib/api';
 import { Link } from '../lib/router';
 import type {
   CreateTaskPayload,
@@ -62,8 +62,11 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [togglingArchive, setTogglingArchive] = useState(false);
 
   // Add/Remove Member state
+  const [addMemberOpen, setAddMemberOpen] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [addingMember, setAddingMember] = useState(false);
+  const [addMemberError, setAddMemberError] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<ProjectMember | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
   const [removeMemberError, setRemoveMemberError] = useState<string | null>(null);
@@ -118,7 +121,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     return tasks.filter((t) => t.status === statusFilter);
   }, [tasks, statusFilter]);
 
-  const openEditModal = () => {
+  const openEditModal = async () => {
     if (!project) return;
     setEditName(project.name);
     setEditDescription(project.description ?? '');
@@ -126,6 +129,13 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     setEditProjectError(null);
     setActionError(null);
     setEditOpen(true);
+
+    try {
+      const usersRes = await api.get<UserSummary[]>('/users');
+      setAllUsers(usersRes.data);
+    } catch (err) {
+      setEditProjectError(extractApiErrorMessage(err, 'Failed to load staff directory.'));
+    }
   };
 
   const handleSaveProject = async (e: React.FormEvent) => {
@@ -139,9 +149,11 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         description: editDescription.trim() || undefined,
         ownerId: editOwnerId || undefined,
       };
-      const { data } = await api.put<ProjectDetail>(`/projects/${projectId}`, payload);
-      setProject(data);
+      await api.put<ProjectDetail>(`/projects/${projectId}`, payload);
       setEditOpen(false);
+      await loadData();
+      notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setEditProjectError(extractApiErrorMessage(err, 'Failed to update project.'));
     } finally {
@@ -157,9 +169,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       const endpoint = project.archived
         ? `/projects/${projectId}/restore`
         : `/projects/${projectId}/archive`;
-      const { data } = await api.patch<ProjectDetail>(endpoint);
-      setProject(data);
+      await api.patch<ProjectDetail>(endpoint);
+      await loadData();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setActionError(extractApiErrorMessage(err, 'Failed to update project archive status.'));
     } finally {
@@ -167,19 +180,39 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const openAddMemberModal = async () => {
+    setSelectedUserId('');
+    setAddMemberError(null);
+    setActionError(null);
+    setAddMemberOpen(true);
+    setLoadingUsers(true);
+    try {
+      const usersRes = await api.get<UserSummary[]>('/users');
+      setAllUsers(usersRes.data);
+    } catch (err) {
+      setAddMemberError(extractApiErrorMessage(err, 'Failed to load staff directory.'));
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUserId) return;
+    setAddMemberError(null);
     setActionError(null);
     setAddingMember(true);
     try {
-      const { data } = await api.post<ProjectDetail>(`/projects/${projectId}/members`, {
+      await api.post<ProjectDetail>(`/projects/${projectId}/members`, {
         userId: selectedUserId,
       });
-      setProject(data);
+      const refreshedProject = await api.get<ProjectDetail>(`/projects/${projectId}`);
+      setProject(refreshedProject.data);
       setSelectedUserId('');
+      setAddMemberOpen(false);
+      notifyDashboardChanged();
     } catch (err) {
-      setActionError(extractApiErrorMessage(err, 'Failed to add member.'));
+      setAddMemberError(extractApiErrorMessage(err, 'Failed to add member.'));
     } finally {
       setAddingMember(false);
     }
@@ -191,15 +224,13 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     setActionError(null);
     setRemovingMember(true);
     try {
-      const { data } = await api.delete<ProjectDetail>(
+      await api.delete<ProjectDetail>(
         `/projects/${projectId}/members/${memberToRemove.userId}`
       );
-      setProject(data);
       setMemberToRemove(null);
-      // Reload tasks so cascading unassignments reflect immediately
-      const tasksRes = await api.get<TaskItem[]>(`/projects/${projectId}/tasks`);
-      setTasks(tasksRes.data);
+      await loadData();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setRemoveMemberError(extractApiErrorMessage(err, 'Failed to remove project member.'));
     } finally {
@@ -239,6 +270,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       setCreateTaskOpen(false);
       await loadData();
       notifyAlertsChanged();
+      notifyDashboardChanged();
     } catch (err) {
       setCreateTaskError(extractApiErrorMessage(err, 'Could not create task.'));
     } finally {
@@ -315,7 +347,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={openEditModal}
+                      onClick={() => void openEditModal()}
                       className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
@@ -487,48 +519,25 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
 
               {/* Project Members Panel */}
               <aside className="lg:col-span-4 rounded-lg border border-slate-200 bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-slate-500" />
                     <h3 className="text-sm font-semibold text-slate-900">Project Members</h3>
+                    <span className="font-mono text-xs text-slate-500">
+                      ({project.members.length})
+                    </span>
                   </div>
-                  <span className="font-mono text-xs text-slate-500">
-                    {project.members.length}
-                  </span>
-                </div>
-
-                {isManager && (
-                  <form
-                    onSubmit={handleAddMember}
-                    className="p-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2"
-                  >
-                    <select
-                      aria-label="Select user to add"
-                      value={selectedUserId}
-                      onChange={(e) => setSelectedUserId(e.target.value)}
-                      className="flex-1 min-w-0 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-slate-400"
-                    >
-                      <option value="">
-                        {availableUsersToAdd.length === 0
-                          ? 'All users are members'
-                          : 'Add member to project...'}
-                      </option>
-                      {availableUsersToAdd.map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>
-                          {candidate.fullName} ({candidate.role})
-                        </option>
-                      ))}
-                    </select>
+                  {isManager && (
                     <button
-                      type="submit"
-                      disabled={!selectedUserId || addingMember}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 shrink-0"
+                      type="button"
+                      onClick={() => void openAddMemberModal()}
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 shrink-0"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
-                      Add
+                      Add Member
                     </button>
-                  </form>
-                )}
+                  )}
+                </div>
 
                 <ul className="divide-y divide-slate-100">
                   {project.members.map((member) => {
@@ -581,6 +590,78 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
           </>
         ) : null}
       </div>
+
+      {/* Add Member Modal (Manager Only) */}
+      {isManager && (
+        <Modal
+          open={addMemberOpen}
+          onClose={() => setAddMemberOpen(false)}
+          title="Add Project Member"
+          subtitle={
+            project
+              ? `Grant a staff member access to ${project.projectKey} · ${project.name}`
+              : undefined
+          }
+          maxWidthClass="max-w-md"
+        >
+          <form onSubmit={handleAddMember} className="space-y-4">
+            {addMemberError && (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <span>{addMemberError}</span>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="add-member-select" className="block text-xs font-medium text-slate-700 mb-1">
+                Staff Member
+              </label>
+              <select
+                id="add-member-select"
+                aria-label="Select user to add"
+                value={selectedUserId}
+                disabled={loadingUsers}
+                onChange={(e) => {
+                  setSelectedUserId(e.target.value);
+                  setAddMemberError(null);
+                }}
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400 disabled:opacity-60"
+              >
+                <option value="">
+                  {loadingUsers
+                    ? 'Loading staff directory...'
+                    : availableUsersToAdd.length === 0
+                      ? 'All staff users are already project members'
+                      : 'Select staff member...'}
+                </option>
+                {availableUsersToAdd.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.fullName} ({candidate.role}) · {candidate.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAddMemberOpen(false)}
+                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!selectedUserId || addingMember || loadingUsers}
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                {addingMember ? 'Adding...' : 'Add Member'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Edit Project Modal (Manager Only) */}
       {isManager && (
@@ -807,27 +888,33 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </span>
             </div>
             <div className="max-h-36 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
-              {project?.members.map((member) => {
-                const checked = taskAssigneeIds.includes(member.userId);
-                return (
-                  <label
-                    key={member.userId}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleAssigneeSelection(member.userId)}
-                        className="rounded border-slate-300 text-slate-900 focus:ring-0"
-                      />
-                      <UserAvatar user={member} size="xs" />
-                      <span className="font-medium text-slate-800 truncate">{member.fullName}</span>
-                    </div>
-                    <span className="font-mono text-[10px] text-slate-400">{member.role}</span>
-                  </label>
-                );
-              })}
+              {project && project.members.length === 0 ? (
+                <div className="px-3 py-2.5 text-xs text-slate-500">
+                  No project members yet. Add members to assign tasks.
+                </div>
+              ) : (
+                project?.members.map((member) => {
+                  const checked = taskAssigneeIds.includes(member.userId);
+                  return (
+                    <label
+                      key={member.userId}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleAssigneeSelection(member.userId)}
+                          className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                        />
+                        <UserAvatar user={member} size="xs" />
+                        <span className="font-medium text-slate-800 truncate">{member.fullName}</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400">{member.role}</span>
+                    </label>
+                  );
+                })
+              )}
             </div>
           </div>
 
