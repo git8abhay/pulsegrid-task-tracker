@@ -52,9 +52,12 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      void fetchAlerts();
+    if (!user) {
+      setAlerts(null);
+      setAlertsOpen(false);
+      return;
     }
+    void fetchAlerts();
   }, [user, pathname, fetchAlerts]);
 
   useEffect(() => {
@@ -88,14 +91,14 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
     return pathname === itemPath;
   };
 
-  const badgeCount =
-    alerts && alerts.myAlertCount > 0
-      ? alerts.myAlertCount
-      : user.role === 'MANAGER' && alerts
-        ? alerts.teamAlertCount
-        : 0;
+  const myAlerts = alerts?.myAlerts ?? [];
+  const otherTeamAlerts =
+    user.role === 'MANAGER'
+      ? (alerts?.teamAlerts ?? []).filter((a) => !a.assignedToCurrentUser)
+      : [];
+  const badgeCount = myAlerts.length + otherTeamAlerts.length;
 
-  const hasPersonalAlerts = (alerts?.myAlertCount ?? 0) > 0;
+  const hasPersonalAlerts = myAlerts.length > 0;
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex overflow-x-hidden">

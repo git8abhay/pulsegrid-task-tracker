@@ -88,9 +88,16 @@ export function AlertsDrawer({
             <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
             <h2 className="text-sm font-semibold text-ink">Overdue Alerts</h2>
             {alerts && (
-              <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/55 dark:text-rose-300 dark:border-rose-800/60">
-                {alerts.myAlertCount} mine
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/55 dark:text-rose-300 dark:border-rose-800/60">
+                  {myAlerts.length} mine
+                </span>
+                {userRole === 'MANAGER' && (
+                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-accent-soft text-accent-text border border-amber-300/60 dark:border-amber-500/30">
+                    {otherTeamAlerts.length} team
+                  </span>
+                )}
+              </div>
             )}
           </div>
           <div className="flex items-center gap-1.5">
