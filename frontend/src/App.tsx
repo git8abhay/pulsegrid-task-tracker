@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 function AppRoutes() {
@@ -54,14 +56,16 @@ function AppRoutes() {
     );
   }
 
-  if (pathname === '/projects' || pathname.startsWith('/projects/')) {
-    return (
-      <PlaceholderPage
-        title="Projects"
-        subtitle="Client retainer projects and team membership"
-        description="Projects directory and detail views are loading."
-      />
-    );
+  if (pathname === '/projects') {
+    return <ProjectsPage />;
+  }
+
+  if (pathname.startsWith('/projects/')) {
+    const projectId = pathname.slice('/projects/'.length).split('/')[0];
+    if (projectId) {
+      return <ProjectDetailPage projectId={projectId} />;
+    }
+    return <ProjectsPage />;
   }
 
   return <DashboardPage />;
