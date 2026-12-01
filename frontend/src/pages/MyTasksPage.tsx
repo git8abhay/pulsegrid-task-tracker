@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 import { PriorityBadge, StatusBadge, UserAvatar } from '../components/ui/Badges';
 import api, { extractApiErrorMessage } from '../lib/api';
 import { Link } from '../lib/router';
@@ -61,6 +62,7 @@ export function MyTasksPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   const fetchMyTasks = useCallback(async () => {
     setLoading(true);
@@ -316,11 +318,15 @@ export function MyTasksPage() {
                       {bucket.tasks.map((task) => {
                         const unfinishedBlockers = task.blockers.filter((b) => b.status !== 'DONE');
                         return (
-                          <tr key={task.id} className="hover:bg-slate-50/70 transition-colors">
+                          <tr
+                            key={task.id}
+                            onClick={() => setActiveTaskId(task.id)}
+                            className="cursor-pointer hover:bg-slate-50/70 transition-colors"
+                          >
                             <td className="px-4 py-2.5 font-mono font-semibold text-slate-800 whitespace-nowrap">
                               {task.taskKey}
                             </td>
-                            <td className="px-4 py-2.5 whitespace-nowrap">
+                            <td className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                               <Link
                                 to={`/projects/${task.projectId}`}
                                 className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-700 hover:border-slate-300 hover:bg-slate-100"
@@ -374,6 +380,15 @@ export function MyTasksPage() {
           </div>
         )}
       </div>
+
+      <TaskDetailDrawer
+        taskId={activeTaskId}
+        open={Boolean(activeTaskId)}
+        onClose={() => setActiveTaskId(null)}
+        onSelectTask={(nextId) => setActiveTaskId(nextId)}
+        onTaskUpdated={() => void fetchMyTasks()}
+        onTaskDeleted={() => void fetchMyTasks()}
+      />
     </AppShell>
   );
 }

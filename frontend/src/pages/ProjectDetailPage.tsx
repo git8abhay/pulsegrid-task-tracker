@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 import {
   ALL_TASK_STATUSES,
   PriorityBadge,
@@ -73,6 +74,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>([]);
   const [creatingTask, setCreatingTask] = useState(false);
   const [createTaskError, setCreateTaskError] = useState<string | null>(null);
+
+  // Task detail drawer state
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -415,7 +419,11 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                             (b) => b.status !== 'DONE'
                           );
                           return (
-                            <tr key={task.id} className="hover:bg-slate-50/70">
+                            <tr
+                              key={task.id}
+                              onClick={() => setActiveTaskId(task.id)}
+                              className="cursor-pointer hover:bg-slate-50/70"
+                            >
                               <td className="px-4 py-2.5 font-mono font-medium text-slate-800 whitespace-nowrap">
                                 {task.taskKey}
                               </td>
@@ -811,6 +819,15 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
           </div>
         </form>
       </Modal>
+
+      <TaskDetailDrawer
+        taskId={activeTaskId}
+        open={Boolean(activeTaskId)}
+        onClose={() => setActiveTaskId(null)}
+        onSelectTask={(nextId) => setActiveTaskId(nextId)}
+        onTaskUpdated={() => void loadData()}
+        onTaskDeleted={() => void loadData()}
+      />
     </AppShell>
   );
 }

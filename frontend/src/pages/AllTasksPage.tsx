@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { BulkReportModal } from '../components/tasks/BulkReportModal';
+import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 import {
   ALL_TASK_PRIORITIES,
   ALL_TASK_STATUSES,
@@ -75,6 +76,9 @@ export function AllTasksPage() {
   const [bulkReport, setBulkReport] = useState<BulkTaskResponse | null>(null);
   const [bulkReportAction, setBulkReportAction] = useState<BulkTaskAction | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+
+  // Task detail drawer state
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   // Debounce search input (300ms)
   useEffect(() => {
@@ -518,7 +522,8 @@ export function AllTasksPage() {
                     return (
                       <tr
                         key={task.id}
-                        className={`transition-colors ${
+                        onClick={() => setActiveTaskId(task.id)}
+                        className={`cursor-pointer transition-colors ${
                           isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
                         }`}
                       >
@@ -722,6 +727,23 @@ export function AllTasksPage() {
         onClose={() => setReportModalOpen(false)}
         report={bulkReport}
         action={bulkReportAction}
+      />
+
+      <TaskDetailDrawer
+        taskId={activeTaskId}
+        open={Boolean(activeTaskId)}
+        onClose={() => setActiveTaskId(null)}
+        onSelectTask={(nextId) => setActiveTaskId(nextId)}
+        onTaskUpdated={() => void fetchTasks()}
+        onTaskDeleted={() => {
+          setSelectedIds((prev) => {
+            if (!activeTaskId || !prev.has(activeTaskId)) return prev;
+            const next = new Set(prev);
+            next.delete(activeTaskId);
+            return next;
+          });
+          void fetchTasks();
+        }}
       />
     </AppShell>
   );
