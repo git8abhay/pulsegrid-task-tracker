@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,9 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
 
     @Query("select pm from ProjectMember pm join fetch pm.user where pm.id.projectId = :projectId order by pm.user.fullName asc")
     List<ProjectMember> findByProjectIdWithUser(@Param("projectId") UUID projectId);
+
+    @Query("select pm from ProjectMember pm join fetch pm.user where pm.id.projectId in :projectIds order by pm.user.fullName asc")
+    List<ProjectMember> findByProjectIdInWithUser(@Param("projectIds") Collection<UUID> projectIds);
 
     List<ProjectMember> findByIdProjectId(UUID projectId);
 
