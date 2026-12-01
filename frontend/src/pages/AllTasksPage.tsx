@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   ChevronLeft,
@@ -22,12 +23,14 @@ import {
   getPriorityLabel,
   getStatusLabel,
 } from '../components/ui/Badges';
-import api, { extractApiErrorMessage } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import api, { extractApiErrorMessage, notifyAlertsChanged } from '../lib/api';
 import type {
   BulkTaskAction,
   BulkTaskRequest,
   BulkTaskResponse,
   PagedResponse,
+  ProjectDetail,
   ProjectSummary,
   SortDir,
   TaskItem,
@@ -40,6 +43,9 @@ import type {
 const PAGE_SIZE = 20;
 
 export function AllTasksPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'MANAGER';
+
   // Filter & sort state (100% server-side)
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -89,20 +95,43 @@ export function AllTasksPage() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Load filter dropdown options
+  // Load filter dropdown options (Members avoid /api/users which is Manager-only)
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
       try {
-        const [projRes, usersRes] = await Promise.all([
-          api.get<ProjectSummary[]>('/projects'),
-          api.get<UserSummary[]>('/users'),
-        ]);
+        const projRes = await api.get<ProjectSummary[]>('/projects');
+        let availableUsers: UserSummary[] = [];
+        if (isManager) {
+          const usersRes = await api.get<UserSummary[]>('/users');
+          availableUsers = usersRes.data;
+        } else {
+          const detailResponses = await Promise.all(
+            projRes.data.map((p) => api.get<ProjectDetail>(`/projects/${p.id}`))
+          );
+          const userMap = new Map<string, UserSummary>();
+          for (const res of detailResponses) {
+            for (const member of res.data.members) {
+              if (!userMap.has(member.userId)) {
+                userMap.set(member.userId, {
+                  id: member.userId,
+                  email: member.email,
+                  fullName: member.fullName,
+                  role: member.role,
+                  avatarColor: member.avatarColor,
+                });
+              }
+            }
+          }
+          availableUsers = Array.from(userMap.values()).sort((a, b) =>
+            a.fullName.localeCompare(b.fullName)
+          );
+        }
         if (!cancelled) {
           setProjects(projRes.data);
-          setUsers(usersRes.data);
-          if (usersRes.data.length > 0) {
-            setBulkUserId((prev) => prev || usersRes.data[0].id);
+          setUsers(availableUsers);
+          if (availableUsers.length > 0) {
+            setBulkUserId((prev) => prev || availableUsers[0].id);
           }
         }
       } catch {
@@ -113,7 +142,7 @@ export function AllTasksPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isManager]);
 
   const buildFilterQueryParams = useCallback(() => {
     const params: Record<string, string | number | boolean> = {
@@ -259,6 +288,7 @@ export function AllTasksPage() {
       setReportModalOpen(true);
       setSelectedIds(new Set());
       await fetchTasks();
+      notifyAlertsChanged();
     } catch (err) {
       setBulkError(extractApiErrorMessage(err, 'Bulk operation request failed.'));
     } finally {
@@ -459,14 +489,18 @@ export function AllTasksPage() {
         </section>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-            {error}
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center gap-2">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
         {bulkError && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between gap-2">
-            <span>{bulkError}</span>
+            <span className="flex items-center gap-2">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              {bulkError}
+            </span>
             <button
               type="button"
               onClick={() => setBulkError(null)}

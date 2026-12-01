@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   Archive,
   ArchiveRestore,
@@ -23,7 +24,7 @@ import {
 } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
 import { useAuth } from '../context/AuthContext';
-import api, { extractApiErrorMessage } from '../lib/api';
+import api, { extractApiErrorMessage, notifyAlertsChanged } from '../lib/api';
 import { Link } from '../lib/router';
 import type {
   CreateTaskPayload,
@@ -55,6 +56,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [editDescription, setEditDescription] = useState('');
   const [editOwnerId, setEditOwnerId] = useState('');
   const [savingProject, setSavingProject] = useState(false);
+  const [editProjectError, setEditProjectError] = useState<string | null>(null);
 
   // Archive/Restore state
   const [togglingArchive, setTogglingArchive] = useState(false);
@@ -64,6 +66,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [addingMember, setAddingMember] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<ProjectMember | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
+  const [removeMemberError, setRemoveMemberError] = useState<string | null>(null);
 
   // Create Task modal state
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
@@ -120,12 +123,14 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     setEditName(project.name);
     setEditDescription(project.description ?? '');
     setEditOwnerId(project.owner.id);
+    setEditProjectError(null);
     setActionError(null);
     setEditOpen(true);
   };
 
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    setEditProjectError(null);
     setActionError(null);
     setSavingProject(true);
     try {
@@ -138,7 +143,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       setProject(data);
       setEditOpen(false);
     } catch (err) {
-      setActionError(extractApiErrorMessage(err, 'Failed to update project.'));
+      setEditProjectError(extractApiErrorMessage(err, 'Failed to update project.'));
     } finally {
       setSavingProject(false);
     }
@@ -154,6 +159,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         : `/projects/${projectId}/archive`;
       const { data } = await api.patch<ProjectDetail>(endpoint);
       setProject(data);
+      notifyAlertsChanged();
     } catch (err) {
       setActionError(extractApiErrorMessage(err, 'Failed to update project archive status.'));
     } finally {
@@ -181,6 +187,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
 
   const handleConfirmRemoveMember = async () => {
     if (!memberToRemove) return;
+    setRemoveMemberError(null);
     setActionError(null);
     setRemovingMember(true);
     try {
@@ -192,9 +199,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       // Reload tasks so cascading unassignments reflect immediately
       const tasksRes = await api.get<TaskItem[]>(`/projects/${projectId}/tasks`);
       setTasks(tasksRes.data);
+      notifyAlertsChanged();
     } catch (err) {
-      setActionError(extractApiErrorMessage(err, 'Failed to remove project member.'));
-      setMemberToRemove(null);
+      setRemoveMemberError(extractApiErrorMessage(err, 'Failed to remove project member.'));
     } finally {
       setRemovingMember(false);
     }
@@ -231,6 +238,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       await api.post<TaskItem>(`/projects/${projectId}/tasks`, payload);
       setCreateTaskOpen(false);
       await loadData();
+      notifyAlertsChanged();
     } catch (err) {
       setCreateTaskError(extractApiErrorMessage(err, 'Could not create task.'));
     } finally {
@@ -311,7 +319,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                       className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      Edit
+                      Edit Project
                     </button>
 
                     <button
@@ -327,12 +335,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                       {project.archived ? (
                         <>
                           <ArchiveRestore className="h-3.5 w-3.5" />
-                          {togglingArchive ? 'Restoring...' : 'Restore'}
+                          {togglingArchive ? 'Restoring...' : 'Restore Project'}
                         </>
                       ) : (
                         <>
                           <Archive className="h-3.5 w-3.5" />
-                          {togglingArchive ? 'Archiving...' : 'Archive'}
+                          {togglingArchive ? 'Archiving...' : 'Archive Project'}
                         </>
                       )}
                     </button>
@@ -552,7 +560,10 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                           {isManager && !isOwner && (
                             <button
                               type="button"
-                              onClick={() => setMemberToRemove(member)}
+                              onClick={() => {
+                                setRemoveMemberError(null);
+                                setMemberToRemove(member);
+                              }}
                               title={`Remove ${member.fullName} from project`}
                               aria-label={`Remove ${member.fullName}`}
                               className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
@@ -572,120 +583,138 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       </div>
 
       {/* Edit Project Modal (Manager Only) */}
-      <Modal
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        title="Edit Project"
-        subtitle={project ? `Updating metadata for ${project.projectKey}` : undefined}
-      >
-        <form onSubmit={handleSaveProject} className="space-y-4">
-          <div>
-            <label htmlFor="edit-proj-name" className="block text-xs font-medium text-slate-700 mb-1">
-              Project Name
-            </label>
-            <input
-              id="edit-proj-name"
-              type="text"
-              required
-              maxLength={160}
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="edit-proj-desc" className="block text-xs font-medium text-slate-700 mb-1">
-              Description
-            </label>
-            <textarea
-              id="edit-proj-desc"
-              rows={3}
-              value={editDescription}
-              onChange={(e) => setEditDescription(e.target.value)}
-              className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="edit-proj-owner" className="block text-xs font-medium text-slate-700 mb-1">
-              Project Owner
-            </label>
-            <select
-              id="edit-proj-owner"
-              value={editOwnerId}
-              onChange={(e) => setEditOwnerId(e.target.value)}
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
-            >
-              {allUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName} ({u.role})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditOpen(false)}
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingProject}
-              className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {savingProject ? 'Saving...' : 'Save Changes'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Member Removal Cascade Warning Modal */}
-      <Modal
-        open={Boolean(memberToRemove)}
-        onClose={() => setMemberToRemove(null)}
-        title="Remove Project Member"
-        maxWidthClass="max-w-md"
-      >
-        {memberToRemove && project && (
-          <div className="space-y-4">
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 flex items-start gap-2.5">
-              <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
-              <div className="text-xs text-amber-900 space-y-1">
-                <p className="font-semibold">Cascading task unassignment warning</p>
-                <p>
-                  Removing <span className="font-semibold">{memberToRemove.fullName}</span> from{' '}
-                  <span className="font-mono font-semibold">{project.projectKey}</span> will
-                  automatically unassign them from all tasks in this project and append{' '}
-                  <span className="font-mono">UNASSIGNED</span> entries to each task&apos;s audit log.
-                </p>
+      {isManager && (
+        <Modal
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          title="Edit Project"
+          subtitle={project ? `Updating metadata for ${project.projectKey}` : undefined}
+        >
+          <form onSubmit={handleSaveProject} className="space-y-4">
+            {editProjectError && (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <span>{editProjectError}</span>
               </div>
+            )}
+
+            <div>
+              <label htmlFor="edit-proj-name" className="block text-xs font-medium text-slate-700 mb-1">
+                Project Name
+              </label>
+              <input
+                id="edit-proj-name"
+                type="text"
+                required
+                maxLength={160}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-slate-400"
+              />
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div>
+              <label htmlFor="edit-proj-desc" className="block text-xs font-medium text-slate-700 mb-1">
+                Description
+              </label>
+              <textarea
+                id="edit-proj-desc"
+                rows={3}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                className="w-full rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="edit-proj-owner" className="block text-xs font-medium text-slate-700 mb-1">
+                Project Owner
+              </label>
+              <select
+                id="edit-proj-owner"
+                value={editOwnerId}
+                onChange={(e) => setEditOwnerId(e.target.value)}
+                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+              >
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} ({u.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setMemberToRemove(null)}
+                onClick={() => setEditOpen(false)}
                 className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
-                type="button"
-                disabled={removingMember}
-                onClick={() => void handleConfirmRemoveMember()}
-                className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                type="submit"
+                disabled={savingProject}
+                className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
               >
-                {removingMember ? 'Removing...' : 'Confirm Remove'}
+                {savingProject ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
-          </div>
-        )}
-      </Modal>
+          </form>
+        </Modal>
+      )}
+
+      {/* Member Removal Cascade Warning Modal (Manager Only) */}
+      {isManager && (
+        <Modal
+          open={Boolean(memberToRemove)}
+          onClose={() => setMemberToRemove(null)}
+          title="Remove Project Member"
+          maxWidthClass="max-w-md"
+        >
+          {memberToRemove && project && (
+            <div className="space-y-4">
+              {removeMemberError && (
+                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                  <span>{removeMemberError}</span>
+                </div>
+              )}
+
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
+                <div className="text-xs text-amber-900 space-y-1">
+                  <p className="font-semibold">Cascading task unassignment warning</p>
+                  <p>
+                    Removing <span className="font-semibold">{memberToRemove.fullName}</span> from{' '}
+                    <span className="font-mono font-semibold">{project.projectKey}</span> will
+                    automatically unassign them from all tasks in this project and append{' '}
+                    <span className="font-mono">UNASSIGNED</span> entries to each task&apos;s audit log.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMemberToRemove(null)}
+                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={removingMember}
+                  onClick={() => void handleConfirmRemoveMember()}
+                  className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {removingMember ? 'Removing...' : 'Confirm Remove'}
+                </button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
 
       {/* Create Task Modal (Project Members Only for Assignees) */}
       <Modal
@@ -700,8 +729,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       >
         <form onSubmit={handleCreateTask} className="space-y-4">
           {createTaskError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {createTaskError}
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+              <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+              <span>{createTaskError}</span>
             </div>
           )}
 

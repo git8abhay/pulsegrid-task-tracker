@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import api from '../../lib/api';
+import api, { ALERTS_REFRESH_EVENT } from '../../lib/api';
 import { Link, useRouter } from '../../lib/router';
 import type { AlertsResponse } from '../../types/api';
 import { AlertsDrawer } from '../alerts/AlertsDrawer';
@@ -55,6 +55,15 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
       void fetchAlerts();
     }
   }, [user, pathname, fetchAlerts]);
+
+  useEffect(() => {
+    if (!user) return;
+    const handleRefreshAlerts = () => {
+      void fetchAlerts();
+    };
+    window.addEventListener(ALERTS_REFRESH_EVENT, handleRefreshAlerts);
+    return () => window.removeEventListener(ALERTS_REFRESH_EVENT, handleRefreshAlerts);
+  }, [user, fetchAlerts]);
 
   if (!user) {
     return null;

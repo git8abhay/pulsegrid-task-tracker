@@ -3,8 +3,10 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  FolderKanban,
   FolderOpen,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   Bar,
@@ -64,10 +66,28 @@ export function DashboardPage() {
       }
     >
       <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-slate-500">
-            Real-time delivery health, staff workload, and 8-week throughput.
-          </p>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                user?.role === 'MANAGER'
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                  : 'border-teal-200 bg-teal-50 text-teal-800'
+              }`}
+            >
+              {user?.role === 'MANAGER' ? (
+                <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
+              ) : (
+                <FolderKanban className="h-3.5 w-3.5 text-teal-600" />
+              )}
+              {user?.role === 'MANAGER'
+                ? 'Portfolio Overview — All Active Projects'
+                : 'My Projects Overview — Assigned Projects'}
+            </span>
+            <p className="text-xs text-slate-500">
+              Real-time delivery health, staff workload, and 8-week throughput.
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => void loadDashboard()}

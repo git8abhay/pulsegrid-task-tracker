@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Archive, ArrowUpRight, FolderKanban, Plus, Users } from 'lucide-react';
+import { AlertCircle, Archive, ArrowUpRight, FolderKanban, Plus, Users } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { ALL_TASK_STATUSES, STATUS_BAR_COLORS, UserAvatar } from '../components/ui/Badges';
 import { Modal } from '../components/ui/Modal';
@@ -91,7 +91,7 @@ export function ProjectsPage() {
       subtitle={
         isManager
           ? 'Manage client retainers, ownership, and project membership'
-          : 'Active projects you are assigned to'
+          : 'Projects assigned to you'
       }
     >
       <div className="space-y-4">
@@ -223,18 +223,20 @@ export function ProjectsPage() {
       </div>
 
       {/* Manager-only New Project Modal */}
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="New Project"
-        subtitle="Creates a client project with a unique uppercase key prefix for task numbering."
-      >
-        <form onSubmit={handleCreateProject} className="space-y-4">
-          {createError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {createError}
-            </div>
-          )}
+      {isManager && (
+        <Modal
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          title="New Project"
+          subtitle="Creates a client project with a unique uppercase key prefix for task numbering."
+        >
+          <form onSubmit={handleCreateProject} className="space-y-4">
+            {createError && (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <span>{createError}</span>
+              </div>
+            )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -323,6 +325,7 @@ export function ProjectsPage() {
           </div>
         </form>
       </Modal>
+      )}
     </AppShell>
   );
 }

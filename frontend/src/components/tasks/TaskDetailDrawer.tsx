@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import api, { extractApiErrorMessage } from '../../lib/api';
+import api, { extractApiErrorMessage, notifyAlertsChanged } from '../../lib/api';
 import { Link } from '../../lib/router';
 import type {
   ProjectDetail,
@@ -98,6 +98,7 @@ export function TaskDetailDrawer({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const syncFormFromTask = useCallback((loaded: TaskItem) => {
     setTitle(loaded.title);
@@ -116,6 +117,7 @@ export function TaskDetailDrawer({
       setTransitionError(null);
       setBlockerError(null);
       setCommentError(null);
+      setDeleteError(null);
       setConfirmDelete(false);
 
       try {
@@ -213,6 +215,7 @@ export function TaskDetailDrawer({
     if (!task) return;
     setSaving(true);
     setSaveError(null);
+    setTransitionError(null);
     setSaveSuccess(false);
     try {
       const payload: UpdateTaskPayload = {
@@ -230,6 +233,7 @@ export function TaskDetailDrawer({
       setTimeline(timelineRes.data);
       setSaveSuccess(true);
       onTaskUpdated?.();
+      notifyAlertsChanged();
     } catch (err) {
       setSaveError(extractApiErrorMessage(err, 'Failed to update task.'));
     } finally {
@@ -241,6 +245,7 @@ export function TaskDetailDrawer({
     if (!task) return;
     setTransitioningTo(targetStatus);
     setTransitionError(null);
+    setSaveError(null);
     setSaveSuccess(false);
     try {
       const payload: UpdateTaskPayload = {
@@ -257,6 +262,7 @@ export function TaskDetailDrawer({
       const timelineRes = await api.get<TaskActivityLog[]>(`/tasks/${task.id}/timeline`);
       setTimeline(timelineRes.data);
       onTaskUpdated?.();
+      notifyAlertsChanged();
     } catch (err) {
       setTransitionError(extractApiErrorMessage(err, 'Status transition rejected by server.'));
     } finally {
@@ -274,6 +280,7 @@ export function TaskDetailDrawer({
       await refreshTaskAndTimeline(task.id);
       setSelectedBlockerId('');
       onTaskUpdated?.();
+      notifyAlertsChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not add blocking dependency.'));
     } finally {
@@ -289,6 +296,7 @@ export function TaskDetailDrawer({
       await api.delete(`/tasks/${task.id}/blockers/${blockingTaskId}`);
       await refreshTaskAndTimeline(task.id);
       onTaskUpdated?.();
+      notifyAlertsChanged();
     } catch (err) {
       setBlockerError(extractApiErrorMessage(err, 'Could not remove blocking dependency.'));
     } finally {
@@ -317,13 +325,14 @@ export function TaskDetailDrawer({
   const handleDeleteTask = async () => {
     if (!task || !isManager) return;
     setDeleting(true);
-    setSaveError(null);
+    setDeleteError(null);
     try {
       await api.delete(`/tasks/${task.id}`);
+      notifyAlertsChanged();
       onTaskDeleted?.();
       onClose();
     } catch (err) {
-      setSaveError(extractApiErrorMessage(err, 'Failed to delete task.'));
+      setDeleteError(extractApiErrorMessage(err, 'Failed to delete task.'));
       setConfirmDelete(false);
     } finally {
       setDeleting(false);
@@ -439,6 +448,13 @@ export function TaskDetailDrawer({
             </div>
           ) : task ? (
             <>
+              {deleteError && (
+                <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                  <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+
               {/* State Machine & Legal Transitions */}
               <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -528,8 +544,9 @@ export function TaskDetailDrawer({
               {/* Editable Task Details Form */}
               <form onSubmit={handleSaveFields} className="space-y-4">
                 {saveError && (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                    {saveError}
+                  <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                    <span>{saveError}</span>
                   </div>
                 )}
 
@@ -817,8 +834,9 @@ export function TaskDetailDrawer({
 
                 <form onSubmit={handleAddComment} className="pt-2 space-y-2">
                   {commentError && (
-                    <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                      {commentError}
+                    <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 flex items-start gap-2">
+                      <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                      <span>{commentError}</span>
                     </div>
                   )}
                   <div className="flex gap-2 items-start">

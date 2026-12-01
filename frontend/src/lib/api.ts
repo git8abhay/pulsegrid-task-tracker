@@ -3,6 +3,11 @@ import type { ApiErrorResponse } from '../types/api';
 
 export const TOKEN_STORAGE_KEY = 'pulsegrid_jwt';
 export const UNAUTHORIZED_EVENT = 'pulsegrid:unauthorized';
+export const ALERTS_REFRESH_EVENT = 'pulsegrid:refresh-alerts';
+
+export function notifyAlertsChanged(): void {
+  window.dispatchEvent(new CustomEvent(ALERTS_REFRESH_EVENT));
+}
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://pulsegrid-api-r4x1.onrender.com/api',
