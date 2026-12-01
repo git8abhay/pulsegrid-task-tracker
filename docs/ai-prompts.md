@@ -70,3 +70,24 @@ Perform a final production audit (`User.passwordHash` `@JsonIgnore`, `SecurityCo
 1. **Added `@JsonIgnore` defense-in-depth:** Verified every controller returns DTO projections (`UserSummaryDto`, `ProjectMemberDto`, etc.) rather than entities, and added `@JsonIgnore` on `User.passwordHash` and `UserPrincipal.passwordHash` / `getPassword()`.
 2. **Hardened `SecurityConfig` CORS origin handling:** Added safe branching in `corsConfigurationSource()` so exact comma-separated origins, wildcard subdomain patterns (`setAllowedOriginPatterns`), and `"*"` (`allowCredentials(false)`) never trigger Spring's wildcard + `allowCredentials(true)` startup conflict.
 3. **Sandboxed Java 21 Mockito agent execution:** Running `mvn test` in a sandboxed macOS environment blocked ByteBuddy's external self-attach; passing `-DargLine="-javaagent:...byte-buddy-agent-1.15.11.jar"` allowed all 40 JUnit 5 tests (including `TaskStateMachineAndCycleTest`) to execute and pass cleanly.
+
+---
+
+## Phase 5: Post-Deployment QA, RBAC & Audit Hardening, and Warm Studio UI Refinements
+
+### Prompts Used
+1. **Production API & End-to-End RBAC Verification (`ab1b598`, `860fed8`, `c275177`, `4ed67c5`, `941ae20`):**
+   - Configured the Vercel SPA production fallback API base URL (`https://pulsegrid-api-r4x1.onrender.com/api`) in `frontend/src/lib/api.ts`.
+   - Audited `MANAGER` vs `MEMBER` permission boundaries end-to-end (`RoleAndWorkflowIntegrationTest`), granted managers full portfolio write/assignment access across projects and tasks without requiring explicit membership rows, exposed `GET /api/users` to authenticated callers (`@PreAuthorize("isAuthenticated()")`) for filter/assignee selectors, aligned manager/member UI controls with backend RBAC, and removed all hardcoded placeholders.
+2. **Warm Studio Theme & Responsive Polish (`911e359`):**
+   - Implemented `ThemeContext` (`light` / `dark` persisted via `pulsegrid-theme`) with warm ivory (`#FAF8F5`) / charcoal (`#161514`) semantic CSS variables and amber (`#D97706`) accents, `ThemeToggle`, a Show/Hide password eye toggle on `LoginPage`, and a responsive mobile/tablet sidebar drawer in `AppShell`.
+3. **Audit Attribution, Manager-Only Reassignment/Due-Date Guards & Live Refresh (`67b7358`, `eb3214c`):**
+   - Enforced `SecurityContextHolder`-resolved actor attribution (`UserPrincipal.resolveAuthenticatedUserId`), `@EntityGraph(attributePaths = "actor")` on `TaskActivityLogRepository`, and `actorName` on `TaskActivityLogDto`.
+   - Restricted task reassignment and `dueDate` modifications exclusively to `MANAGER` in `TaskService.updateTask` and `BulkTaskService.executeBulk` (preserving domain `AccessDeniedException` messages in `GlobalExceptionHandler`), locked member reassignment/due-date controls in `TaskDetailDrawer` and bulk actions in `AllTasksPage`, and wired `notifyDashboardChanged()` / `notifyProjectsChanged()` / `notifyAlertsChanged()` for live metric updates.
+4. **Alert Badge Synchronization & Login Card Simplification (`2a32ccd`, `97f64ca`):**
+   - Synced the navbar bell badge in `AppShell` and header counters in `AlertsDrawer` strictly to the active undismissed overdue tasks returned by `GET /api/alerts`, ensuring opening the drawer never resets the count prematurely.
+   - Simplified `LoginPage` to a clean centered single card (`max-w-md w-full`) on the warm canvas while preserving the top-right theme toggle, password eye toggle, and 1-click Demo Manager / Demo Member buttons.
+
+### Manual Fixes & Audits
+- Verified via `RoleAndWorkflowIntegrationTest` (`mvn test`) that `MEMBER` requests attempting to alter `dueDate` or `assigneeIds` receive `403 Forbidden` (`"Only managers can assign tasks or modify due dates"`), while `MANAGER` portfolio actions succeed without `ProjectMember` rows.
+- Verified `npm run build` (`tsc && vite build`) in `/frontend` completes with zero TypeScript or bundle errors after all UI refinements.

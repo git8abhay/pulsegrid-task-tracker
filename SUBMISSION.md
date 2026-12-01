@@ -2,12 +2,14 @@
 
 ## Links
 
-- **GitHub repository:** `<TODO: Add public GitHub repository URL>`
-- **Live application:** `<TODO: Add live deployed Vercel URL>`
+- **GitHub repository:** https://github.com/git8abhay/pulsegrid-task-tracker
+- **Live application (Frontend):** https://frontend-gilt-tau-59.vercel.app
+- **Live API (Backend):** https://pulsegrid-api-r4x1.onrender.com
 
 ## Notes for the reviewer
 
-- **Cold starts on free tier:** The backend API is packaged for Render's free tier (`backend/Dockerfile` binding `${PORT:-8080}`) with PostgreSQL on Supabase and the React SPA on Vercel (`frontend/vercel.json`). Free-tier backend instances sleep when idle, so the very first request after inactivity can take ~45–60 seconds to wake.
+- **Cold starts on free tier:** The backend API is packaged for Render's free tier (`backend/Dockerfile` binding `${PORT:-8080}`) with PostgreSQL on Supabase and the React SPA on Vercel (`frontend/vercel.json`, pointing to `https://pulsegrid-api-r4x1.onrender.com/api`). Free-tier backend instances sleep when idle, so the very first request after inactivity can take ~45–60 seconds to wake.
+- **One-click demo sign-in:** `/login` includes **Demo Manager** (`manager@pulsegrid.io`) and **Demo Member** (`priya@pulsegrid.io`) one-click autofill buttons, a Show/Hide password toggle, and a Light/Dark theme switch in the top-right corner.
 - **Seeded demo workspace:** On first boot against an empty database, `DataSeeder` automatically populates 5 users, 4 projects (3 active + 1 archived `LEG-MIG`), 22 tasks across all 5 statuses (`BACKLOG`, `IN_PROGRESS`, `IN_REVIEW`, `BLOCKED`, `DONE`), blocking dependencies, overdue items, 8-week completion history, and immutable timeline comments.
 
 ## Demo credentials
@@ -32,26 +34,27 @@
 
 | # | Goal | Status | Notes |
 |---|------|--------|-------|
-| 1 | Accounts and roles (`MANAGER` vs `MEMBER` enforced server-side) | Done | Stateless JWT auth (`POST /api/auth/login`, `GET /api/auth/me`) + `@PreAuthorize` & `ProjectGuard` verified by `AuthControllerSecurityTest` and `ProjectGuardTest`. |
+| 1 | Accounts and roles (`MANAGER` vs `MEMBER` enforced server-side) | Done | Stateless JWT auth (`POST /api/auth/login`, `GET /api/auth/me`), `@PreAuthorize` + `ProjectGuard` portfolio/member scoping, and manager-only reassignment & due-date rules verified by `AuthControllerSecurityTest`, `ProjectGuardTest`, and `RoleAndWorkflowIntegrationTest`. |
 | 2 | Projects (create, edit, archive, restore without data loss) | Done | `ProjectController` + `ProjectService` with uppercase unique `projectKey` (`2–10` chars) and archive/restore endpoints hiding archived projects from default views. |
 | 3 | Tasks inside projects (single project, blockers, CRUD, project task view) | Done | Sequential `taskKey` allocation (`FIN-CORE-1`), blockers within same project, and `ProjectDetailPage` task list + creation/edit drawer. |
 | 4 | Task lifecycle with rules (`BACKLOG → IN_PROGRESS → IN_REVIEW → DONE`, `BLOCKED` restore, unfinished blocker guard) | Done | Pure `TaskStateMachine` enforces legal transitions, restores exact `previousStatusBeforeBlock`, blocks `DONE` with unfinished blockers, and UI offers only `allowedTransitions`. |
-| 5 | Assignment (multi-assignee, member-only validation, cascading removal, My Tasks) | Done | `TaskService` validates `project_members`; `ProjectService.removeMember` cascades unassignments with `UNASSIGNED` audit logs; `GET /api/tasks/my` & `MyTasksPage`. |
+| 5 | Assignment (multi-assignee, member-only validation, cascading removal, My Tasks) | Done | `TaskService` validates project membership (allowing `MANAGER` portfolio users), restricts reassignment/due-date changes to `MANAGER`, cascades unassignments on member removal, and powers `GET /api/tasks/my` & `MyTasksPage`. |
 | 6 | Finding things (server-side search, multi-filter, sort, pagination with totals) | Done | `TaskSpecifications` (`JpaSpecificationExecutor` + `EXISTS` subqueries + semantic `CASE` priority sort) powering `GET /api/tasks` and `AllTasksPage`. |
-| 7 | Acting on many tasks at once (per-task bulk results + filtered CSV export) | Done | `BulkTaskItemProcessor` (`REQUIRES_NEW`) produces per-task success/rejection reports (`BulkReportModal`); RFC 4180 streaming `GET /api/tasks/export.csv`. |
-| 8 | Dashboard (KPIs, status & assignee breakdowns, 8-week completions) | Done | `GET /api/dashboard` + `DashboardPage` displaying open, overdue, due-this-week, completed-this-week KPIs, assignee workload table, and 8-week Recharts chart. |
-| 9 | History you cannot rewrite (immutable timeline + comments) | Done | `@Immutable` `TaskActivityLog` + narrowed `Repository<TaskActivityLog, UUID>` (no update/delete methods) logging creation, diffs, assignments, blockers, and comments. |
-| 10 | Overdue alerts (nav badge, assignee dismissal, resurfaces on due-date change) | Done | `AlertService` + `AlertsDrawer` with `dismissedForDueDate` comparison so rescheduled overdue tasks automatically reappear. |
+| 7 | Acting on many tasks at once (per-task bulk results + filtered CSV export) | Done | `BulkTaskItemProcessor` (`REQUIRES_NEW`) produces per-task success/rejection reports (`BulkReportModal`) with manager-only `ASSIGN`/`CHANGE_DUE_DATE` checks; RFC 4180 streaming `GET /api/tasks/export.csv`. |
+| 8 | Dashboard (KPIs, status & assignee breakdowns, 8-week completions) | Done | `GET /api/dashboard` + `DashboardPage` displaying live auto-refreshed KPIs, status distribution, assignee workload table, and 8-week Recharts chart. |
+| 9 | History you cannot rewrite (immutable timeline + comments) | Done | `@Immutable` `TaskActivityLog` + narrowed `Repository<TaskActivityLog, UUID>` with `SecurityContextHolder`-resolved actor attribution (`actorName`), eager `@EntityGraph` actor loading, creation, diffs, assignments, blockers, and comments. |
+| 10 | Overdue alerts (nav badge, assignee dismissal, resurfaces on due-date change) | Done | `AlertService` + `AlertsDrawer` with `dismissedForDueDate` resurfacing and a navbar bell badge strictly synced to active undismissed alerts from `GET /api/alerts`. |
 
 *Bonus stretch implemented:* Transitive DFS circular dependency detection in `TaskDependencyService` rejecting multi-hop cycles with the full cycle chain (e.g., `OPS-1 -> OPS-4 -> OPS-3 -> OPS-2 -> OPS-1`).
 
 ## How much time did you actually spend?
 
-Approximately **10.5 hours** across 4 structured sessions:
+Approximately **12 hours** across 5 structured sessions:
 - **Phase 1 (~2.5h):** Monorepo scaffolding, 8-table relational schema, stateless JWT auth, `ProjectGuard` RBAC, and initial tests.
 - **Phase 2 (~3.5h):** Project/membership cascades, DFS dependency cycle detection, `TaskStateMachine`, JPA `Specification` search, `REQUIRES_NEW` bulk updates, CSV export, dashboard/alerts, and `DataSeeder`.
 - **Phase 3 (~3.0h):** React + TypeScript SPA across 6 views (`LoginPage`, `DashboardPage`, `ProjectsPage`, `ProjectDetailPage`, `AllTasksPage`, `MyTasksPage`) and 2 interactive drawers (`AlertsDrawer`, `TaskDetailDrawer`).
 - **Phase 4 (~1.5h):** Security/DTO audit (`@JsonIgnore`, CORS hardening), `TaskStateMachineAndCycleTest`, `Dockerfile` + `vercel.json`, and documentation completion.
+- **Phase 5 (~1.5h):** Post-deployment manual QA, `RoleAndWorkflowIntegrationTest` end-to-end suite, strict `TaskActivityLog` actor attribution, manager-only reassignment/due-date enforcement, warm Light/Dark theme + centered login card, and alert badge synchronization.
 
 ## What would you do next, with another 12 hours?
 
