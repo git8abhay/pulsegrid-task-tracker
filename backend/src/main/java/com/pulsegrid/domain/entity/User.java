@@ -1,5 +1,6 @@
 package com.pulsegrid.domain.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pulsegrid.domain.enums.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -47,6 +48,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 

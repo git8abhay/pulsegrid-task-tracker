@@ -1,5 +1,6 @@
 package com.pulsegrid.security;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.Role;
 import lombok.Getter;
@@ -19,6 +20,7 @@ public class UserPrincipal implements UserDetails {
 
     private final UUID id;
     private final String email;
+    @JsonIgnore
     private final String passwordHash;
     private final String fullName;
     private final Role role;
@@ -44,6 +46,7 @@ public class UserPrincipal implements UserDetails {
         return authorities;
     }
 
+    @JsonIgnore
     @Override
     public String getPassword() {
         return passwordHash;

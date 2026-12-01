@@ -1,5 +1,6 @@
 package com.pulsegrid.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.dto.auth.AuthResponse;
@@ -18,11 +19,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 
 import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -37,6 +44,9 @@ class AuthControllerSecurityTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockitoBean
     private AuthService authService;
@@ -130,5 +140,44 @@ class AuthControllerSecurityTest {
                 .andExpect(jsonPath("$.id").value(userId.toString()))
                 .andExpect(jsonPath("$.email").value("dev@pulsegrid.dev"))
                 .andExpect(jsonPath("$.role").value("MEMBER"));
+    }
+
+    @Test
+    void userAndPrincipalNeverSerializePasswordHash() throws Exception {
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .email("secret@pulsegrid.io")
+                .passwordHash("$2a$10$supersecrethashvalue")
+                .fullName("Secret User")
+                .role(Role.MEMBER)
+                .avatarColor("#0D9488")
+                .build();
+
+        String userJson = objectMapper.writeValueAsString(user);
+        String principalJson = objectMapper.writeValueAsString(UserPrincipal.from(user));
+
+        assertThat(userJson).doesNotContain("passwordHash").doesNotContain("supersecrethashvalue");
+        assertThat(principalJson).doesNotContain("passwordHash").doesNotContain("password").doesNotContain("supersecrethashvalue");
+    }
+
+    @Test
+    void corsSupportsCommaSeparatedAndWildcardOriginsWithoutCredentialsConflict() {
+        SecurityConfig config = new SecurityConfig(
+                new JwtAuthenticationFilter(jwtService, userDetailsService),
+                objectMapper
+        );
+        ReflectionTestUtils.setField(config, "allowedOrigins", "https://pulsegrid.vercel.app, http://localhost:5173 ");
+
+        CorsConfigurationSource source = config.corsConfigurationSource();
+        CorsConfiguration multi = source.getCorsConfiguration(new MockHttpServletRequest("GET", "/api/tasks"));
+        assertThat(multi).isNotNull();
+        assertThat(multi.getAllowedOrigins()).containsExactly("https://pulsegrid.vercel.app", "http://localhost:5173");
+        assertThat(multi.getAllowCredentials()).isTrue();
+
+        ReflectionTestUtils.setField(config, "allowedOrigins", "*");
+        CorsConfiguration wildcard = config.corsConfigurationSource().getCorsConfiguration(new MockHttpServletRequest("GET", "/api/tasks"));
+        assertThat(wildcard).isNotNull();
+        assertThat(wildcard.getAllowedOrigins()).containsExactly("*");
+        assertThat(wildcard.getAllowCredentials()).isFalse();
     }
 }
