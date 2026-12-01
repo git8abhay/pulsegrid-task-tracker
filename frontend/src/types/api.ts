@@ -1,0 +1,179 @@
+export type Role = 'MANAGER' | 'MEMBER';
+
+export type TaskStatus = 'BACKLOG' | 'IN_PROGRESS' | 'IN_REVIEW' | 'BLOCKED' | 'DONE';
+
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+export interface UserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  avatarColor: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserSummary;
+}
+
+export interface ApiErrorResponse {
+  timestamp: string;
+  status: number;
+  error: string;
+  message: string;
+  fieldErrors?: Record<string, string>;
+}
+
+export interface OverdueAlert {
+  taskId: string;
+  taskKey: string;
+  projectId: string;
+  projectKey: string;
+  projectName: string;
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string;
+  daysOverdue: number;
+  assignedToCurrentUser: boolean;
+  assignees: UserSummary[];
+}
+
+export interface AlertsResponse {
+  myAlerts: OverdueAlert[];
+  teamAlerts: OverdueAlert[];
+  myAlertCount: number;
+  teamAlertCount: number;
+}
+
+export interface DismissAlertResponse {
+  taskId: string;
+  taskKey: string;
+  dismissedForDueDate: string;
+  dismissedAt: string;
+}
+
+export interface AssigneeWorkload {
+  userId: string;
+  fullName: string;
+  email: string;
+  avatarColor: string;
+  openCount: number;
+  inProgressCount: number;
+  overdueCount: number;
+  completedCount: number;
+}
+
+export interface WeeklyCompletion {
+  weekStart: string;
+  weekLabel: string;
+  completedCount: number;
+}
+
+export interface DashboardResponse {
+  openTasks: number;
+  overdueTasks: number;
+  dueThisWeek: number;
+  completedThisWeek: number;
+  byStatus: Record<TaskStatus, number>;
+  byAssignee: AssigneeWorkload[];
+  weeklyCompletions: WeeklyCompletion[];
+}
+
+export interface ProjectSummary {
+  id: string;
+  projectKey: string;
+  name: string;
+  description: string | null;
+  owner: UserSummary;
+  archived: boolean;
+  taskSequence: number;
+  memberCount: number;
+  taskCounts: Record<TaskStatus, number>;
+  totalTasks: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMember {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  avatarColor: string;
+  joinedAt: string;
+}
+
+export interface ProjectDetail {
+  id: string;
+  projectKey: string;
+  name: string;
+  description: string | null;
+  owner: UserSummary;
+  archived: boolean;
+  taskSequence: number;
+  members: ProjectMember[];
+  taskCounts: Record<TaskStatus, number>;
+  totalTasks: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProjectPayload {
+  projectKey: string;
+  name: string;
+  description?: string;
+  ownerId?: string;
+}
+
+export interface UpdateProjectPayload {
+  name: string;
+  description?: string;
+  ownerId?: string;
+}
+
+export interface TaskBlocker {
+  id: string;
+  taskKey: string;
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+}
+
+export interface TaskItem {
+  id: string;
+  taskKey: string;
+  projectId: string;
+  projectKey: string;
+  projectName: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  previousStatusBeforeBlock: TaskStatus | null;
+  priority: TaskPriority;
+  dueDate: string | null;
+  overdue: boolean;
+  assignees: UserSummary[];
+  blockers: TaskBlocker[];
+  allowedTransitions: TaskStatus[];
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface CreateTaskPayload {
+  title: string;
+  description?: string;
+  priority: TaskPriority;
+  dueDate?: string | null;
+  assigneeIds?: string[];
+}
+
+export interface PagedResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  page: number;
+  size: number;
+}

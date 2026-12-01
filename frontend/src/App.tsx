@@ -1,28 +1,84 @@
-import { Layers } from 'lucide-react';
+import { useEffect } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { RouterProvider, useRouter } from './lib/router';
+import { LoginPage } from './pages/LoginPage';
+import { PlaceholderPage } from './pages/PlaceholderPage';
+
+function AppRoutes() {
+  const { user, loading } = useAuth();
+  const { pathname, navigate } = useRouter();
+
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    if (!user && pathname !== '/login') {
+      navigate('/login', { replace: true });
+      return;
+    }
+    if (user && (pathname === '/' || pathname === '/login')) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [user, loading, pathname, navigate]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
+        <span className="font-mono text-xs text-slate-500">Authenticating session...</span>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  if (pathname === '/tasks/my') {
+    return (
+      <PlaceholderPage
+        title="My Tasks"
+        subtitle="Tasks assigned to you across active projects"
+        description="Task explorer and detail drawer arrive in Phase 3B."
+      />
+    );
+  }
+
+  if (pathname === '/tasks') {
+    return (
+      <PlaceholderPage
+        title="All Tasks"
+        subtitle="Global task search, bulk actions, and CSV export"
+        description="Global task explorer arrives in Phase 3B."
+      />
+    );
+  }
+
+  if (pathname === '/projects' || pathname.startsWith('/projects/')) {
+    return (
+      <PlaceholderPage
+        title="Projects"
+        subtitle="Client retainer projects and team membership"
+        description="Projects directory and detail views are loading."
+      />
+    );
+  }
+
+  return (
+    <PlaceholderPage
+      title="Portfolio Dashboard"
+      subtitle="Delivery KPIs, team workload, and weekly completion trends"
+      description="Portfolio dashboard view is loading."
+    />
+  );
+}
 
 export function App() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex items-center justify-center p-6">
-      <div className="max-w-md w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-slate-900 text-white flex items-center justify-center">
-            <Layers className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-slate-900">
-              PulseGrid
-            </h1>
-            <p className="text-xs text-slate-500">
-              Multi-Project Delivery &amp; Workload Tracker
-            </p>
-          </div>
-        </div>
-        <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>Phase 1 Foundation</span>
-          <span className="font-mono text-slate-700">v0.1.0</span>
-        </div>
-      </div>
-    </div>
+    <RouterProvider>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </RouterProvider>
   );
 }
 
