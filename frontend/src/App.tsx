@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 function AppRoutes() {
@@ -63,13 +64,7 @@ function AppRoutes() {
     );
   }
 
-  return (
-    <PlaceholderPage
-      title="Portfolio Dashboard"
-      subtitle="Delivery KPIs, team workload, and weekly completion trends"
-      description="Portfolio dashboard view is loading."
-    />
-  );
+  return <DashboardPage />;
 }
 
 export function App() {
