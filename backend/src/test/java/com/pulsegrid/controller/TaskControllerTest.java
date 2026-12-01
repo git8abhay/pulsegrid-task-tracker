@@ -17,6 +17,8 @@ import com.pulsegrid.security.JwtService;
 import com.pulsegrid.security.ProjectGuard;
 import com.pulsegrid.security.SecurityConfig;
 import com.pulsegrid.security.UserPrincipal;
+import com.pulsegrid.service.BulkTaskService;
+import com.pulsegrid.service.TaskSearchService;
 import com.pulsegrid.service.TaskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +52,12 @@ class TaskControllerTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    @MockitoBean
+    private TaskSearchService taskSearchService;
+
+    @MockitoBean
+    private BulkTaskService bulkTaskService;
 
     @MockitoBean
     private JwtService jwtService;
