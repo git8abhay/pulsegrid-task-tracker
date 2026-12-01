@@ -1,0 +1,728 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Link2,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
+import { AppShell } from '../components/layout/AppShell';
+import { BulkReportModal } from '../components/tasks/BulkReportModal';
+import {
+  ALL_TASK_PRIORITIES,
+  ALL_TASK_STATUSES,
+  PriorityBadge,
+  StatusBadge,
+  UserAvatar,
+  getPriorityLabel,
+  getStatusLabel,
+} from '../components/ui/Badges';
+import api, { extractApiErrorMessage } from '../lib/api';
+import type {
+  BulkTaskAction,
+  BulkTaskRequest,
+  BulkTaskResponse,
+  PagedResponse,
+  ProjectSummary,
+  SortDir,
+  TaskItem,
+  TaskPriority,
+  TaskSortBy,
+  TaskStatus,
+  UserSummary,
+} from '../types/api';
+
+const PAGE_SIZE = 20;
+
+export function AllTasksPage() {
+  // Filter & sort state (100% server-side)
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [status, setStatus] = useState<TaskStatus | ''>('');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [priority, setPriority] = useState<TaskPriority | ''>('');
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<TaskSortBy>('updatedAt');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [page, setPage] = useState(0);
+
+  // Reference options
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [users, setUsers] = useState<UserSummary[]>([]);
+
+  // Data state
+  const [pagedData, setPagedData] = useState<PagedResponse<TaskItem> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Bulk selection & execution state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction] = useState<BulkTaskAction>('CHANGE_STATUS');
+  const [bulkStatus, setBulkStatus] = useState<TaskStatus>('IN_PROGRESS');
+  const [bulkUserId, setBulkUserId] = useState('');
+  const [bulkDueDate, setBulkDueDate] = useState('');
+  const [bulkClearDueDate, setBulkClearDueDate] = useState(false);
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  // Bulk report modal state
+  const [bulkReport, setBulkReport] = useState<BulkTaskResponse | null>(null);
+  const [bulkReportAction, setBulkReportAction] = useState<BulkTaskAction | null>(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+
+  // Debounce search input (300ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  // Load filter dropdown options
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOptions() {
+      try {
+        const [projRes, usersRes] = await Promise.all([
+          api.get<ProjectSummary[]>('/projects'),
+          api.get<UserSummary[]>('/users'),
+        ]);
+        if (!cancelled) {
+          setProjects(projRes.data);
+          setUsers(usersRes.data);
+          if (usersRes.data.length > 0) {
+            setBulkUserId((prev) => prev || usersRes.data[0].id);
+          }
+        }
+      } catch {
+        // Dropdowns remain empty if directory fails; main query handles error display
+      }
+    }
+    void loadOptions();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const buildFilterQueryParams = useCallback(() => {
+    const params: Record<string, string | number | boolean> = {
+      sortBy,
+      sortDir,
+    };
+    if (debouncedSearch) params.search = debouncedSearch;
+    if (projectId) params.projectId = projectId;
+    if (status) params.status = status;
+    if (assigneeId) params.assigneeId = assigneeId;
+    if (priority) params.priority = priority;
+    if (overdueOnly) params.overdue = true;
+    return params;
+  }, [debouncedSearch, projectId, status, assigneeId, priority, overdueOnly, sortBy, sortDir]);
+
+  const fetchTasks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await api.get<PagedResponse<TaskItem>>('/tasks', {
+        params: {
+          ...buildFilterQueryParams(),
+          page,
+          size: PAGE_SIZE,
+        },
+      });
+      setPagedData(data);
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Failed to load tasks.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [buildFilterQueryParams, page]);
+
+  useEffect(() => {
+    void fetchTasks();
+  }, [fetchTasks]);
+
+  const tasks = pagedData?.content ?? [];
+  const totalElements = pagedData?.totalElements ?? 0;
+  const totalPages = pagedData?.totalPages ?? 0;
+
+  const hasActiveFilters = Boolean(
+    searchInput.trim() || projectId || status || assigneeId || priority || overdueOnly
+  );
+
+  const resetFilters = () => {
+    setSearchInput('');
+    setDebouncedSearch('');
+    setProjectId('');
+    setStatus('');
+    setAssigneeId('');
+    setPriority('');
+    setOverdueOnly(false);
+    setSortBy('updatedAt');
+    setSortDir('desc');
+    setPage(0);
+  };
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const response = await api.get<Blob>('/tasks/export.csv', {
+        params: buildFilterQueryParams(),
+        responseType: 'blob',
+      });
+      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const disposition = response.headers['content-disposition'] as string | undefined;
+      const match = disposition?.match(/filename="([^"]+)"/);
+      link.href = url;
+      link.download = match?.[1] ?? 'tasks-export.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Failed to export tasks CSV.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const allOnPageSelected = useMemo(
+    () => tasks.length > 0 && tasks.every((t) => selectedIds.has(t.id)),
+    [tasks, selectedIds]
+  );
+
+  const toggleSelectAllOnPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        tasks.forEach((t) => next.delete(t.id));
+      } else {
+        tasks.forEach((t) => next.add(t.id));
+      }
+      return next;
+    });
+  };
+
+  const toggleRowSelection = (taskId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else {
+        next.add(taskId);
+      }
+      return next;
+    });
+  };
+
+  const canApplyBulk = useMemo(() => {
+    if (selectedIds.size === 0 || bulkSubmitting) return false;
+    if (bulkAction === 'CHANGE_STATUS') return Boolean(bulkStatus);
+    if (bulkAction === 'ASSIGN_USER' || bulkAction === 'UNASSIGN_USER') return Boolean(bulkUserId);
+    if (bulkAction === 'SET_DUE_DATE') return bulkClearDueDate || Boolean(bulkDueDate);
+    return false;
+  }, [selectedIds.size, bulkSubmitting, bulkAction, bulkStatus, bulkUserId, bulkDueDate, bulkClearDueDate]);
+
+  const handleExecuteBulk = async () => {
+    if (!canApplyBulk) return;
+    setBulkSubmitting(true);
+    setBulkError(null);
+    try {
+      const payload: BulkTaskRequest = {
+        taskIds: Array.from(selectedIds),
+        action: bulkAction,
+      };
+      if (bulkAction === 'CHANGE_STATUS') {
+        payload.status = bulkStatus;
+      } else if (bulkAction === 'ASSIGN_USER' || bulkAction === 'UNASSIGN_USER') {
+        payload.userId = bulkUserId;
+      } else if (bulkAction === 'SET_DUE_DATE') {
+        payload.dueDate = bulkClearDueDate ? null : bulkDueDate;
+      }
+
+      const { data } = await api.post<BulkTaskResponse>('/tasks/bulk', payload);
+      setBulkReport(data);
+      setBulkReportAction(bulkAction);
+      setReportModalOpen(true);
+      setSelectedIds(new Set());
+      await fetchTasks();
+    } catch (err) {
+      setBulkError(extractApiErrorMessage(err, 'Bulk operation request failed.'));
+    } finally {
+      setBulkSubmitting(false);
+    }
+  };
+
+  const rangeStart = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
+  const rangeEnd = totalElements === 0 ? 0 : Math.min((page + 1) * PAGE_SIZE, totalElements);
+
+  return (
+    <AppShell
+      title="All Tasks"
+      subtitle="Cross-project search, multi-select bulk updates, and filtered CSV export"
+    >
+      <div className="space-y-4 pb-20">
+        {/* Filter & Export Toolbar */}
+        <section className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+            {/* Debounced text search */}
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search by task title or description..."
+                aria-label="Search tasks"
+                className="w-full rounded-md border border-slate-200 bg-white pl-8 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Sort & CSV Export */}
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <div className="inline-flex items-center rounded-md border border-slate-200 bg-white overflow-hidden">
+                <span className="px-2.5 py-1.5 bg-slate-50 border-r border-slate-200 text-[11px] font-medium text-slate-500">
+                  Sort
+                </span>
+                <select
+                  aria-label="Sort field"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as TaskSortBy);
+                    setPage(0);
+                  }}
+                  className="bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:outline-none"
+                >
+                  <option value="updatedAt">Last Updated</option>
+                  <option value="dueDate">Due Date</option>
+                  <option value="priority">Priority</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                    setPage(0);
+                  }}
+                  title={`Sort direction: ${sortDir.toUpperCase()}`}
+                  aria-label="Toggle sort direction"
+                  className="px-2 py-1.5 border-l border-slate-200 text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1 font-mono text-[11px]"
+                >
+                  {sortDir === 'asc' ? (
+                    <>
+                      <ArrowUp className="h-3.5 w-3.5" />
+                      ASC
+                    </>
+                  ) : (
+                    <>
+                      <ArrowDown className="h-3.5 w-3.5" />
+                      DESC
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExportCsv()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-500" />
+                {exporting ? 'Exporting...' : 'Export CSV'}
+              </button>
+            </div>
+          </div>
+
+          {/* Dropdown filters + Overdue toggle */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              aria-label="Filter by project"
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setPage(0);
+              }}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+            >
+              <option value="">All Projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectKey} · {p.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by status"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as TaskStatus | '');
+                setPage(0);
+              }}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+            >
+              <option value="">All Statuses</option>
+              {ALL_TASK_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {getStatusLabel(s)}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by assignee"
+              value={assigneeId}
+              onChange={(e) => {
+                setAssigneeId(e.target.value);
+                setPage(0);
+              }}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+            >
+              <option value="">All Assignees</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by priority"
+              value={priority}
+              onChange={(e) => {
+                setPriority(e.target.value as TaskPriority | '');
+                setPage(0);
+              }}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-slate-400"
+            >
+              <option value="">All Priorities</option>
+              {ALL_TASK_PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {getPriorityLabel(p)}
+                </option>
+              ))}
+            </select>
+
+            <label
+              className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium cursor-pointer select-none transition-colors ${
+                overdueOnly
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={overdueOnly}
+                onChange={(e) => {
+                  setOverdueOnly(e.target.checked);
+                  setPage(0);
+                }}
+                className="rounded border-slate-300 text-rose-600 focus:ring-0"
+              />
+              Overdue Only
+            </label>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+        </section>
+
+        {error && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+            {error}
+          </div>
+        )}
+
+        {bulkError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 flex items-center justify-between gap-2">
+            <span>{bulkError}</span>
+            <button
+              type="button"
+              onClick={() => setBulkError(null)}
+              className="text-rose-500 hover:text-rose-800"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Task Table */}
+        <section className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="w-10 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all tasks on this page"
+                      checked={allOnPageSelected}
+                      onChange={toggleSelectAllOnPage}
+                      disabled={tasks.length === 0}
+                      className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                    />
+                  </th>
+                  <th className="px-3 py-2.5">Key</th>
+                  <th className="px-3 py-2.5">Project</th>
+                  <th className="px-3 py-2.5">Title</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Priority</th>
+                  <th className="px-3 py-2.5">Due Date</th>
+                  <th className="px-3 py-2.5 text-right">Assignees</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {loading && !pagedData ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                      Searching tasks...
+                    </td>
+                  </tr>
+                ) : tasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                      No tasks match your current filters.
+                    </td>
+                  </tr>
+                ) : (
+                  tasks.map((task) => {
+                    const isSelected = selectedIds.has(task.id);
+                    const unfinishedBlockers = task.blockers.filter((b) => b.status !== 'DONE');
+                    return (
+                      <tr
+                        key={task.id}
+                        className={`transition-colors ${
+                          isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${task.taskKey}`}
+                            checked={isSelected}
+                            onChange={() => toggleRowSelection(task.id)}
+                            className="rounded border-slate-300 text-slate-900 focus:ring-0"
+                          />
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                          {task.taskKey}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono text-[11px] text-slate-700">
+                            {task.projectKey}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 min-w-[240px]">
+                          <div className="font-medium text-slate-900">{task.title}</div>
+                          {unfinishedBlockers.length > 0 && (
+                            <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-rose-700">
+                              <Link2 className="h-3 w-3" />
+                              Blocked by {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <StatusBadge status={task.status} />
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <PriorityBadge priority={task.priority} />
+                        </td>
+                        <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                          {task.dueDate ? (
+                            <span
+                              className={
+                                task.overdue ? 'text-rose-700 font-semibold' : 'text-slate-600'
+                              }
+                            >
+                              {task.dueDate}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          {task.assignees.length === 0 ? (
+                            <span className="text-slate-400">Unassigned</span>
+                          ) : (
+                            <div className="inline-flex items-center -space-x-1 justify-end">
+                              {task.assignees.map((assignee) => (
+                                <UserAvatar key={assignee.id} user={assignee} size="xs" />
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap text-xs">
+            <span className="font-mono text-slate-600">
+              {totalElements === 0
+                ? 'Showing 0 of 0 matches'
+                : `Showing ${rangeStart}–${rangeEnd} of ${totalElements} matches`}
+            </span>
+
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-slate-500">
+                Page {page + 1} of {Math.max(totalPages, 1)}
+              </span>
+              <button
+                type="button"
+                disabled={page <= 0 || loading}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages || loading}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Floating Bulk Action Bar */}
+      {selectedIds.size > 0 && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 md:left-[calc(50%+7rem)] z-30 w-[calc(100%-2rem)] max-w-3xl">
+          <div className="rounded-lg border border-slate-300 bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap shadow-lg">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center rounded bg-white/15 px-2 py-0.5 font-mono text-xs font-semibold">
+                {selectedIds.size} selected
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="text-xs text-slate-300 hover:text-white underline"
+              >
+                Clear
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                aria-label="Bulk action"
+                value={bulkAction}
+                onChange={(e) => setBulkAction(e.target.value as BulkTaskAction)}
+                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+              >
+                <option value="CHANGE_STATUS">Change Status</option>
+                <option value="ASSIGN_USER">Assign User</option>
+                <option value="UNASSIGN_USER">Unassign User</option>
+                <option value="SET_DUE_DATE">Set Due Date</option>
+              </select>
+
+              {bulkAction === 'CHANGE_STATUS' && (
+                <select
+                  aria-label="Target status"
+                  value={bulkStatus}
+                  onChange={(e) => setBulkStatus(e.target.value as TaskStatus)}
+                  className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+                >
+                  {ALL_TASK_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {getStatusLabel(s)}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {(bulkAction === 'ASSIGN_USER' || bulkAction === 'UNASSIGN_USER') && (
+                <select
+                  aria-label="Target user"
+                  value={bulkUserId}
+                  onChange={(e) => setBulkUserId(e.target.value)}
+                  className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500"
+                >
+                  <option value="">Select user...</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {bulkAction === 'SET_DUE_DATE' && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    aria-label="Bulk due date"
+                    disabled={bulkClearDueDate}
+                    value={bulkDueDate}
+                    onChange={(e) => setBulkDueDate(e.target.value)}
+                    className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 font-mono text-xs text-white focus:outline-none focus:border-slate-500 disabled:opacity-40"
+                  />
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bulkClearDueDate}
+                      onChange={(e) => setBulkClearDueDate(e.target.checked)}
+                      className="rounded border-slate-600 bg-slate-800 text-white focus:ring-0"
+                    />
+                    Clear
+                  </label>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={!canApplyBulk}
+                onClick={() => void handleExecuteBulk()}
+                className="rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40"
+              >
+                {bulkSubmitting ? 'Applying...' : 'Apply'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BulkReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        report={bulkReport}
+        action={bulkReportAction}
+      />
+    </AppShell>
+  );
+}

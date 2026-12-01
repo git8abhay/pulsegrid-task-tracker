@@ -177,3 +177,74 @@ export interface PagedResponse<T> {
   page: number;
   size: number;
 }
+
+export type TaskSortBy = 'dueDate' | 'priority' | 'updatedAt';
+export type SortDir = 'asc' | 'desc';
+
+export interface TaskSearchParams {
+  search?: string;
+  projectId?: string;
+  status?: TaskStatus;
+  assigneeId?: string;
+  priority?: TaskPriority;
+  overdue?: boolean;
+  sortBy?: TaskSortBy;
+  sortDir?: SortDir;
+  page?: number;
+  size?: number;
+}
+
+export type BulkTaskAction = 'CHANGE_STATUS' | 'ASSIGN_USER' | 'UNASSIGN_USER' | 'SET_DUE_DATE';
+
+export interface BulkTaskRequest {
+  taskIds: string[];
+  action: BulkTaskAction;
+  status?: TaskStatus;
+  userId?: string;
+  dueDate?: string | null;
+}
+
+export interface BulkTaskItemResult {
+  taskId: string;
+  taskKey: string | null;
+  success: boolean;
+  reason: string;
+}
+
+export interface BulkTaskResponse {
+  totalRequested: number;
+  succeededCount: number;
+  failedCount: number;
+  results: BulkTaskItemResult[];
+}
+
+export interface UpdateTaskPayload {
+  title: string;
+  description?: string | null;
+  priority: TaskPriority;
+  dueDate?: string | null;
+  status: TaskStatus;
+  assigneeIds?: string[];
+}
+
+export type ActivityEventType =
+  | 'CREATED'
+  | 'STATUS_CHANGED'
+  | 'FIELD_CHANGED'
+  | 'ASSIGNED'
+  | 'UNASSIGNED'
+  | 'BLOCKER_ADDED'
+  | 'BLOCKER_REMOVED'
+  | 'COMMENT';
+
+export interface TaskActivityLog {
+  id: string;
+  taskId: string;
+  actor: UserSummary;
+  eventType: ActivityEventType;
+  fieldName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  commentText: string | null;
+  createdAt: string;
+}

@@ -125,6 +125,13 @@ export const ALL_TASK_STATUSES: TaskStatus[] = [
   'DONE',
 ];
 
+export const ALL_TASK_PRIORITIES: TaskPriority[] = [
+  'URGENT',
+  'HIGH',
+  'MEDIUM',
+  'LOW',
+];
+
 export const STATUS_BAR_COLORS: Record<TaskStatus, string> = {
   BACKLOG: 'bg-slate-400',
   IN_PROGRESS: 'bg-blue-500',
@@ -135,4 +142,8 @@ export const STATUS_BAR_COLORS: Record<TaskStatus, string> = {
 
 export function getStatusLabel(status: TaskStatus): string {
   return STATUS_STYLES[status].label;
+}
+
+export function getPriorityLabel(priority: TaskPriority): string {
+  return PRIORITY_STYLES[priority].label;
 }

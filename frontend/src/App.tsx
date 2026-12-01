@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { AllTasksPage } from './pages/AllTasksPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -47,13 +48,7 @@ function AppRoutes() {
   }
 
   if (pathname === '/tasks') {
-    return (
-      <PlaceholderPage
-        title="All Tasks"
-        subtitle="Global task search, bulk actions, and CSV export"
-        description="Global task explorer arrives in Phase 3B."
-      />
-    );
+    return <AllTasksPage />;
   }
 
   if (pathname === '/projects') {
