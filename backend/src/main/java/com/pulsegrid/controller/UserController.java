@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Read-only user directory endpoint for manager-administered project membership and ownership selectors.
+ * Read-only user directory endpoint for authenticated users' ownership, membership, and filter selectors.
  */
 @RestController
 @RequestMapping("/api/users")
@@ -22,7 +22,7 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<UserSummaryDto>> listUsers() {
         return ResponseEntity.ok(userService.listUsers());
     }

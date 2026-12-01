@@ -7,6 +7,7 @@ import com.pulsegrid.domain.entity.TaskAssignee;
 import com.pulsegrid.domain.entity.TaskAssigneeId;
 import com.pulsegrid.domain.entity.TaskDependency;
 import com.pulsegrid.domain.entity.User;
+import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.domain.enums.TaskStatus;
 import com.pulsegrid.domain.service.TaskStateMachine;
 import com.pulsegrid.dto.task.CreateTaskRequest;
@@ -213,7 +214,8 @@ public class TaskService {
         Set<UUID> uniqueIds = new LinkedHashSet<>(candidateIds);
         return uniqueIds.stream().map(userId -> {
             User user = findUserOrThrow(userId);
-            if (!projectMemberRepository.existsByIdProjectIdAndIdUserId(projectId, userId)) {
+            if (user.getRole() != Role.MANAGER
+                    && !projectMemberRepository.existsByIdProjectIdAndIdUserId(projectId, userId)) {
                 throw new DomainRuleException(
                         "User " + user.getFullName() + " cannot be assigned because they are not a member of this project."
                 );

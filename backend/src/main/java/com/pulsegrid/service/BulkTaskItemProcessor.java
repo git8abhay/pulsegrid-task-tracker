@@ -90,7 +90,8 @@ public class BulkTaskItemProcessor {
         User targetUser = userRepository.findById(userId)
                 .orElseThrow(() -> new BulkItemFailureException(task.getTaskKey(), "Target user not found: " + userId));
 
-        if (!projectMemberRepository.existsByIdProjectIdAndIdUserId(task.getProject().getId(), targetUser.getId())) {
+        if (targetUser.getRole() != Role.MANAGER
+                && !projectMemberRepository.existsByIdProjectIdAndIdUserId(task.getProject().getId(), targetUser.getId())) {
             throw new BulkItemFailureException(
                     task.getTaskKey(),
                     "User " + targetUser.getFullName() + " is not a member of project " + task.getProject().getProjectKey()

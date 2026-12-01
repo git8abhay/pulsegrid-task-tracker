@@ -160,10 +160,15 @@ class RoleAndWorkflowIntegrationTest {
                 .contains("FIN-CORE", "MED-SYNC")
                 .doesNotContain("ZEP-LOG", "LEG-MIG");
 
-        // Manager-only endpoints return 403 Forbidden for Member
-        mockMvc.perform(get("/api/users")
+        // Authenticated Member can fetch staff directory without passwordHash
+        MvcResult usersForMember = mockMvc.perform(get("/api/users")
                         .header("Authorization", bearer(priyaToken)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andReturn();
+        assertThat(usersForMember.getResponse().getContentAsString()).doesNotContain("passwordHash");
+
+        // Manager-only endpoints return 403 Forbidden for Member
 
         mockMvc.perform(post("/api/projects")
                         .header("Authorization", bearer(priyaToken))
@@ -318,6 +323,131 @@ class RoleAndWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         assertThat(alertsAfterDateChange.getResponse().getContentAsString()).contains("FIN-CORE-4");
+    }
+
+    @Test
+    void managerHasFullAccessAcrossProjectsWithoutBeingProjectMember() throws Exception {
+        String managerToken = login("manager@pulsegrid.io", "Manager@123");
+        User manager = userRepository.findByEmailIgnoreCase("manager@pulsegrid.io").orElseThrow();
+        User priya = userRepository.findByEmailIgnoreCase("priya@pulsegrid.io").orElseThrow();
+        User rohan = userRepository.findByEmailIgnoreCase("rohan@pulsegrid.io").orElseThrow();
+
+        // Seeded projects include manager@pulsegrid.io in project_members as a safety net
+        mockMvc.perform(get("/api/projects")
+                        .param("includeArchived", "true")
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+
+        // Create a project owned by Priya so Manager is NOT in project_members
+        MvcResult createdProject = mockMvc.perform(post("/api/projects")
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "projectKey": "MGR-BYP",
+                                  "name": "Manager Bypass Verification",
+                                  "description": "Owned by member only",
+                                  "ownerId": "%s"
+                                }
+                                """.formatted(priya.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.members.length()").value(1))
+                .andExpect(jsonPath("$.members[0].userId").value(priya.getId().toString()))
+                .andReturn();
+
+        UUID projectId = UUID.fromString(readJson(createdProject).get("id").asText());
+
+        // Manager can read, edit, add/remove members, create/update tasks, manage blockers, comment, and archive/restore
+        mockMvc.perform(get("/api/projects/{id}", projectId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/projects/{id}", projectId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Manager Bypass Updated",
+                                  "description": "Updated by non-member manager",
+                                  "ownerId": "%s"
+                                }
+                                """.formatted(priya.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Manager Bypass Updated"));
+
+        mockMvc.perform(post("/api/projects/{id}/members", projectId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userId": "%s"}
+                                """.formatted(rohan.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(2));
+
+        MvcResult task1Res = mockMvc.perform(post("/api/projects/{id}/tasks", projectId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "First manager task",
+                                  "priority": "HIGH",
+                                  "assigneeIds": ["%s", "%s"]
+                                }
+                                """.formatted(manager.getId(), priya.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignees.length()").value(2))
+                .andReturn();
+
+        UUID task1Id = UUID.fromString(readJson(task1Res).get("id").asText());
+        UUID task2Id = createTaskAs(managerToken, projectId, "Blocking task");
+
+        mockMvc.perform(put("/api/tasks/{taskId}", task1Id)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "First manager task updated",
+                                  "priority": "URGENT",
+                                  "status": "IN_PROGRESS",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(rohan.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        mockMvc.perform(post("/api/tasks/{taskId}/blockers/{blockingTaskId}", task1Id, task2Id)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        mockMvc.perform(delete("/api/tasks/{taskId}/blockers/{blockingTaskId}", task1Id, task2Id)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(post("/api/tasks/{taskId}/comments", task1Id)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"commentText": "Manager comment without project membership"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/api/projects/{id}/members/{userId}", projectId, rohan.getId())
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(1));
+
+        mockMvc.perform(patch("/api/projects/{id}/archive", projectId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archived").value(true));
+
+        mockMvc.perform(patch("/api/projects/{id}/restore", projectId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archived").value(false));
     }
 
     private String login(String email, String password) throws Exception {
