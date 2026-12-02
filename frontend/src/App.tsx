@@ -8,6 +8,7 @@ import { AllTasksPage } from './pages/AllTasksPage';
 import { MyTasksPage } from './pages/MyTasksPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
+import { TeamPage } from './pages/TeamPage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -51,6 +52,10 @@ function AppRoutes() {
 
   if (pathname === '/projects') {
     return <ProjectsPage />;
+  }
+
+  if (pathname === '/team') {
+    return <TeamPage />;
   }
 
   if (pathname.startsWith('/projects/')) {

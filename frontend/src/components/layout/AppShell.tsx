@@ -9,6 +9,7 @@ import {
   ListTodo,
   LogOut,
   Menu,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -357,7 +358,12 @@ function SidebarContent({
       </div>
 
       <nav className="flex-1 px-3 py-3.5 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {[
+          ...NAV_ITEMS,
+          ...(user.role === 'MANAGER'
+            ? [{ label: 'Team', path: '/team', icon: Users }]
+            : []),
+        ].map((item) => {
           const Icon = item.icon;
           const active = isNavActive(item.path);
           return (

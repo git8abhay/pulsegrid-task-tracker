@@ -303,3 +303,31 @@ export interface CreateTimeEntryResponse {
   entry: TaskTimeEntry;
   totalHours: number;
 }
+
+export interface TeamMemberOverview {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  avatarColor: string;
+  createdAt: string;
+  assignedProjectKeys: string[];
+  assignedProjectCount: number;
+  activeTaskCount: number;
+}
+
+export interface CreateUserPayload {
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+}
+
+export interface CreateUserResponse {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  emailSent: boolean;
+  message: string;
+}
