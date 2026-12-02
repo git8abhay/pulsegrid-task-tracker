@@ -190,11 +190,10 @@ Stretch ideas are optional. They exist for candidates who finish the 10 with tim
 
 ## Manager-Driven Member Onboarding & Welcome Email Setup
 
-- **Manager-only Team Directory (`/team`):** Visible in the sidebar exclusively for `MANAGER` accounts (`TeamPage`), listing workspace members, roles, assigned projects, and active task counts (`GET /api/users/team`), with an **Add Member** onboarding modal (`POST /api/users`).
-- **Role-gated API (`POST /api/users`):** Enforces `@PreAuthorize("hasRole('MANAGER')")`, validates unique email (`409 Conflict`), hashes passwords with BCrypt, and delegates welcome email delivery to `WelcomeEmailService` (`spring-boot-starter-mail`).
-- **Optional SMTP Environment Variables:**
-  - `MAIL_HOST` (default `smtp.gmail.com`)
-  - `MAIL_PORT` (default `587`)
-  - `MAIL_USERNAME` (blank by default; when unset, user creation succeeds with `emailSent: false` and the UI shows a **Copy Credentials** fallback card)
-  - `MAIL_PASSWORD` (SMTP password / app password)
+- **Manager-only Team Directory (`/team`):** Visible in the sidebar exclusively for `MANAGER` accounts (`TeamPage`), listing workspace members, roles, assigned projects, and active task counts (`GET /api/users/team`), with an **Add Member** modal (`POST /api/users`, including optional initial `projectIds` assignment) and an **Edit Member** modal (`PUT/DELETE /api/users/{userId}`) supporting role/name edits, instant project roster sync (cascading task unassignments on removal so members appear/disappear immediately in project task dropdowns), and safe member deletion.
+- **Role-gated API (`POST/PUT/DELETE /api/users`):** Enforces `@PreAuthorize("hasRole('MANAGER')")`, validates unique email (`409 Conflict`), prevents manager self-demotion/self-deletion (`400 Bad Request`), hashes passwords with BCrypt, and delegates welcome email delivery to `WelcomeEmailService`.
+- **Optional HTTPS (Resend) & SMTP Environment Variables:**
+  - `RESEND_API_KEY` (preferred on cloud hosts like Render where outbound SMTP ports `587`/`465` are blocked; sends via HTTPS `POST https://api.resend.com/emails`)
+  - `RESEND_FROM_EMAIL` (default `PulseGrid <onboarding@resend.dev>`)
+  - `MAIL_HOST` (default `smtp.gmail.com`), `MAIL_PORT` (default `587`), `MAIL_USERNAME`, `MAIL_PASSWORD` (optional SMTP fallback when `RESEND_API_KEY` is unset; if neither is configured, user creation succeeds with `emailSent: false` and the UI displays a **Copy Credentials** fallback card)
   - `APP_FRONTEND_URL` (default `https://frontend-gilt-tau-59.vercel.app`, used for the login link in the HTML welcome email)

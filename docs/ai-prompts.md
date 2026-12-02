@@ -124,4 +124,18 @@ Perform a final production audit (`User.passwordHash` `@JsonIgnore`, `SecurityCo
    - Added a Manager-only **Team** sidebar route (`/team`, `TeamPage`) displaying member roles, assigned projects, and active task counts, plus an **Add Member** modal with password generator, Show/Hide toggle, email-sent confirmation, and **Copy Credentials** fallback.
 
 ### Manual Fixes & Audits
-- Verified `WelcomeEmailServiceTest` (blank SMTP, configured SMTP HTML body, transient failure handling) and `RoleAndWorkflowIntegrationTest` (`60` backend tests passing via `mvn test`), and verified `npm run build` passes cleanly with zero TypeScript errors.
+- Verified `WelcomeEmailServiceTest` (blank email config, Resend HTTPS API priority, configured SMTP HTML body, transient failure handling) and `RoleAndWorkflowIntegrationTest` (`62` backend tests passing via `mvn test`), and verified `npm run build` passes cleanly with zero TypeScript errors.
+
+---
+
+## Phase 8: Full Team Lifecycle (`PUT`/`DELETE`), Project Roster Sync & Resend HTTPS Delivery
+
+### Prompts Used
+1. **Backend Edit, Delete, Initial `projectIds` & Resend HTTPS Email (`fbefac1`):**
+   - Extended `POST /api/users` with optional `projectIds`, added `PUT /api/users/{userId}` (synchronizing `project_members` with cascading task unassignment and `UNASSIGNED` logs, blocking self-demotion), and added `DELETE /api/users/{userId}` (blocking self-deletion, transferring owned projects, cleaning up memberships/assignments/mentions/time entries/dismissals, and re-attributing immutable `TaskActivityLog` actor references to the acting manager).
+   - Updated `WelcomeEmailService` to check `RESEND_API_KEY` first (`POST https://api.resend.com/emails` via `RestClient`) before SMTP fallback.
+2. **Frontend Add/Edit Member Project Checkboxes & Delete (`bb8addc`):**
+   - Added **Assign to Projects** multi-select checkboxes in the Add Member modal and a full **Edit Member** modal (`Name`, `Role`, **Assigned Projects** checklist, and **Danger Zone — Delete Member** confirmation) on `TeamPage`.
+
+### Manual Fixes & Audits
+- Confirmed in `RoleAndWorkflowIntegrationTest` that re-attributing `TaskActivityLog.actor` via JPQL update before `userRepository.delete` preserves historical task timelines without `actor_id` foreign-key or `NOT NULL` constraint errors.
