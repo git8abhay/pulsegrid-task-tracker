@@ -1,57 +1,55 @@
 # Architecture
 
-## Moving Pieces & Communication
+## System Overview
 
-PulseGrid is a two-tier web application backed by PostgreSQL:
+PulseGrid runs as a decoupled React + TypeScript SPA backed by a stateless Spring Boot 3.4 REST API and PostgreSQL:
 
-1. **Frontend SPA (`/frontend` — React 18, TypeScript, Vite, Tailwind CSS):**
-   - Renders the responsive, warm Light/Dark themed workspace (`ThemeContext` persisting `pulsegrid-theme` with `#FAF8F5` warm ivory / `#161514` deep charcoal surfaces and `#D97706` amber accents), workspace shell (`AppShell` with global keyboard shortcuts `/`, `g d`/`g p`/`g t`, `Escape`, and `?` shortcuts modal), centered single-card login (`LoginPage` with Show/Hide password toggle and 1-click Demo Manager `Abhay Chauhan` / Demo Member `Yash Gupta` autofill), portfolio analytics (`DashboardPage` using `recharts`), cross-project task explorer (`AllTasksPage` with List/Board Kanban toggle, user-scoped `localStorage` saved filter views + smart presets, `BulkReportModal`, and CSV export), personal assignment queue (`MyTasksPage`), project directory & roster controls (`ProjectsPage`, `ProjectDetailPage` with List/Board Kanban toggle), manager-only team provisioning directory (`TeamPage` at `/team` with **Add Member** project-assignment checkboxes, temporary password generator, **Copy Credentials** fallback, and **Edit Member** modal with live project roster sync and safe member deletion), overdue & `@`-mention alerts drawer (`AlertsDrawer`), and task detail drawer (`TaskDetailDrawer` with `@`-mention autocomplete, amber mention pills, and per-task Time Tracking).
-   - Uses a lightweight History API router (`src/lib/router.tsx`), React context for auth state (`src/context/AuthContext.tsx`), and a centralized Axios client (`src/lib/api.ts`) configured with `VITE_API_BASE_URL || VITE_API_URL || 'https://pulsegrid-api-r4x1.onrender.com/api'` that injects `Authorization: Bearer <token>` on outgoing requests, redirects to `/login` on `401 Unauthorized` responses, and dispatches cross-view refresh events (`ALERTS_REFRESH_EVENT`, `DASHBOARD_REFRESH_EVENT`, `PROJECTS_REFRESH_EVENT`) after mutations.
-   - Synchronizes the top navbar bell badge directly with active undismissed overdue tasks and unread `@`-mentions returned by `GET /api/alerts` (`myAlerts` + `mentions` for members; `myAlerts` + team-wide `teamAlerts` + `mentions` for managers), never resetting on drawer open.
-2. **Backend REST API (`/backend` — Java 21, Spring Boot 3.4.5, Spring Security, Spring Data JPA, Spring Boot Mail):**
-   - **Controllers (`controller/`):** Handle HTTP routing, `@Valid` request DTO validation, status codes, streaming CSV responses, and `@PreAuthorize` guards (`AuthController`, `UserController` with `GET /api/users`, `GET /api/users/team`, and manager-only `POST/PUT/DELETE /api/users`, `ProjectController`, `TaskController` including `/time-entries`, `TaskDependencyController`, `DashboardController`, `AlertController` including `/mentions` and `/mentions/{mentionId}/dismiss`). Controllers strictly return immutable record DTOs or `StreamingResponseBody` — never JPA entities.
-   - **Security Layer (`security/`):** Enforces stateless JWT authentication (`JwtService`, `JwtAuthenticationFilter`, `CustomUserDetailsService`), CORS configuration (`SecurityConfig` supporting comma-separated `CORS_ALLOWED_ORIGINS` without wildcard/credential conflicts), portfolio-wide `MANAGER` access + `MEMBER` project-membership enforcement (`@Component("projectGuard")` via `@EnableMethodSecurity`), and authenticated actor resolution (`UserPrincipal.resolveAuthenticatedUserId`).
-   - **Services & Domain Layer (`service/`, `domain/`):** Own `@Transactional` boundaries, pure lifecycle validation (`TaskStateMachine`), multi-hop DFS cycle detection (`TaskDependencyService`), per-task `REQUIRES_NEW` bulk execution (`BulkTaskService` + `BulkTaskItemProcessor`), JPA `Specification` search & RFC 4180 CSV export (`TaskSearchService` + `TaskSpecifications`), live portfolio metrics (`DashboardService`), due-date-bound overdue alerts & unread mention tracking (`AlertService`), comment `@`-mention parsing (`CommentMentionParser`), per-task time tracking (`TaskService`, `TaskDtoMapper`), manager-only member lifecycle, instant project roster sync & HTTPS/SMTP welcome email delivery (`UserService`, `WelcomeEmailService`), manager-only task reassignment and `dueDate` modification enforcement (`TaskService`, `BulkTaskService`), append-only audit logging (`TaskActivityLogger` with `@EntityGraph(attributePaths = "actor")` and `TaskActivityLogDto.actorName()`), and stale-demo-safe seeding (`DataSeeder` populating `Abhay Chauhan` and 5 members).
-   - **Global Error Handler (`exception/`):** Translates Bean Validation errors, `IllegalStateTransitionException`, `DomainRuleException`, `DuplicateResourceException`, `ResourceNotFoundException`, and security denials (preserving explicit domain `AccessDeniedException` messages) into uniform `ApiErrorResponse` JSON payloads.
-3. **Database (PostgreSQL):**
-   - Stores **10 relational tables** (`users`, `projects`, `project_members`, `tasks`, `task_assignees`, `task_dependencies`, `task_activity_logs`, `alert_dismissals`, `task_comment_mentions`, `task_time_entries`) mapped via JPA with `spring.jpa.open-in-view: false`.
+- **Frontend (`frontend/`):** React 19, Vite, Tailwind CSS (`https://frontend-gilt-tau-59.vercel.app`). Attaches JWT bearer tokens via Axios interceptors (`localStorage` key `pulsegrid_jwt`), handles light/dark theme persistence, and exposes List and Kanban Board task views, `localStorage`-persisted filter presets, and `/team` administration for `MANAGER` accounts.
+- **Backend (`backend/`):** Java 21, Spring Boot 3.4.5, Spring Security (`STATELESS`), Spring Data JPA / Hibernate (`ddl-auto: update`) (`https://pulsegrid-api-r4x1.onrender.com`).
+- **Database:** PostgreSQL 16 (production on Render; H2 PostgreSQL-mode test profile locally) with 10 relational tables, explicit join entities (`project_members`, `task_assignees`, `task_dependencies`), and an append-only `task_activity_logs` audit trail.
 
----
-
-## Where Each Piece Runs
-
-- **Local Development:**
-  - Frontend Vite dev server on `http://localhost:5173` (`VITE_API_BASE_URL` defaults to `http://localhost:8080/api`).
-  - Backend Spring Boot embedded Tomcat on `http://localhost:8080`, configured via environment variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `PORT`).
-  - PostgreSQL on `localhost:5432` (database `pulsegrid`).
-- **Free-Tier Cloud Deployment:**
-  - **Frontend:** Static production bundle (`npm run build`) hosted on **Vercel** at `https://frontend-gilt-tau-59.vercel.app` with `frontend/vercel.json` rewriting all routes to `/index.html` so direct URL loads and browser refreshes on SPA routes never 404.
-  - **Backend:** Multi-stage Docker build (`backend/Dockerfile` using `eclipse-temurin:21-jdk-alpine` -> `eclipse-temurin:21-jre-alpine`, binding to `${PORT:-8080}`) deployed on **Render** at `https://pulsegrid-api-r4x1.onrender.com`, with optional HTTPS email delivery (`RESEND_API_KEY`, `RESEND_FROM_EMAIL`, avoiding Render outbound SMTP port blocks) or SMTP fallback (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `APP_FRONTEND_URL`) for HTML welcome emails.
-  - **Database:** Managed PostgreSQL instance on **Supabase / Render Postgres**, connected via `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` environment variables.
+```
+Browser (Vercel SPA)
+  │ HTTPS + Authorization: Bearer <JWT>
+  ▼
+Spring Security FilterChain (JwtAuthenticationFilter -> @PreAuthorize -> @projectGuard)
+  │
+  ├── AuthController ──────────────► POST /api/auth/login, GET /api/auth/me
+  ├── UserController (/team) ──────► Team list, create/edit/delete, project roster sync
+  │     └── WelcomeEmailService ───► HTTPS Resend API (fallback: SMTP / manual copy card)
+  ├── ProjectController ───────────► Project CRUD, member add/remove + task unassignment
+  ├── TaskController ──────────────► Filterable search, status machine, blockers, @-mentions, time logs
+  ├── AlertController ─────────────► Overdue task alerts + unread mention notifications
+  ├── BulkTaskController ──────────► Manager-only multi-task reporting & CSV/HTML export
+  └── DashboardController ─────────► Role-scoped completion charts & workload metrics
+```
 
 ---
 
-## End-to-End Request Trace: Bulk Task Status Update (`POST /api/tasks/bulk`)
+## Security & Access Control
 
-1. **Client Dispatch:** On `AllTasksPage`, a user selects multiple tasks (e.g., `FIN-CORE-5` which is `BLOCKED` or has an unfinished blocker, and `FIN-CORE-6` which is `IN_REVIEW`), chooses **Change Status → DONE**, and submits. `src/lib/api.ts` sends `POST /api/tasks/bulk` with `{ "taskIds": [...], "action": "CHANGE_STATUS", "status": "DONE" }` and `Authorization: Bearer <jwt>`.
-2. **CORS & Authentication Filter:** `SecurityConfig` validates the request `Origin` against `CORS_ALLOWED_ORIGINS`. `JwtAuthenticationFilter` (`OncePerRequestFilter`) verifies the HMAC-SHA256 JWT via `JwtService`, extracts the `sub` UUID, loads `UserPrincipal` via `CustomUserDetailsService.loadUserById`, and populates `SecurityContextHolder`.
-3. **Controller Binding:** `TaskController.bulkUpdateTasks` validates the `BulkTaskRequest` payload (`@Valid`) and passes `request` + `@AuthenticationPrincipal UserPrincipal` to `BulkTaskService.executeBulk`.
-4. **Action Validation & Per-Item Isolation:** `BulkTaskService` verifies `request.status() != null`, deduplicates `taskIds` with a `LinkedHashSet`, and iterates through each `taskId` calling `BulkTaskItemProcessor.processTask` across a Spring AOP proxy boundary (`@Transactional(propagation = Propagation.REQUIRES_NEW)`).
-5. **Authorization, Domain Rules & Persistence (Per Task):**
-   - Loads `Task` by ID (throws `BulkItemFailureException` if missing).
-   - Verifies visibility: `MANAGER` can mutate any task; `MEMBER` must exist in `project_members` for `task.getProject().getId()`.
-   - Loads prerequisite blockers via `taskDependencyRepository.findByTaskIdWithBlockingTask(task.getId())`.
-   - Invokes `TaskStateMachine.transition(task, TaskStatus.DONE, blockingTasks)`:
-     - For `FIN-CORE-6` (no unfinished blockers, currently `IN_REVIEW`): sets `completedAt = Instant.now()`, transitions `status = DONE`, calls `TaskActivityLogger.logStatusChange(...)` to append a `STATUS_CHANGED` `TaskActivityLog` row, saves `Task`, and commits this `REQUIRES_NEW` transaction.
-     - For `FIN-CORE-5` (blocked or has unfinished blocker `FIN-CORE-4`): `TaskStateMachine` throws `IllegalStateTransitionException` detailing the legal moves or unfinished blocker keys. `BulkTaskItemProcessor` catches it and throws `BulkItemFailureException(taskKey, reason)`, causing Spring to roll back **only** that item's `REQUIRES_NEW` transaction.
-6. **Response Aggregation & UI Feedback:** `BulkTaskService` catches `BulkItemFailureException` per item, increments `succeededCount` / `failedCount`, and returns `200 OK` with `BulkTaskResponse { totalRequested, succeededCount, failedCount, results }`. The React UI opens `BulkReportModal`, showing per-task success and exact rejection reasons, and refreshes the task table and overdue alerts badge.
+1. **Authentication:** Passwords use BCrypt (`PasswordEncoder`). `JwtTokenProvider` validates signing keys on startup (failing fast outside local/test defaults) and stamps each user's UUID, email, and `Role` into stateless tokens. Unauthenticated self-registration does not exist; all accounts come from `DataSeeder` or Manager provisioning via `/team`.
+2. **RBAC + Project Membership Isolation:**
+   - `@PreAuthorize("hasRole('MANAGER')")` guards workspace-wide actions: `/team` provisioning (`POST/PUT/DELETE /api/users`), project creation/archival, member management, and bulk reporting.
+   - `@projectGuard` (`ProjectGuard`) checks `project_members` membership before allowing `MEMBER` reads or writes on a project, task, dependency, comment, or time log (`403 Forbidden` otherwise).
 
 ---
 
-## Explicit Scope Boundaries (What We Decided *Not* to Build)
+## Core Domain Flows
 
-- **Public self-registration (`POST /api/auth/register`):** PulseGrid models an internal B2B agency delivery workspace with strict RBAC boundaries; unauthenticated self-signup was intentionally omitted to prevent privilege escalation (`MANAGER` self-assignment) and orphaned zero-project accounts, with user onboarding and roster lifecycle handled through the manager-only `POST/PUT/DELETE /api/users` endpoints and `/team` workspace.
-- **Refresh token rotation / Redis session store:** Stateless 24-hour HMAC-SHA256 JWTs avoid extra infrastructure and keep free-tier deployment self-contained.
-- **WebSockets / Server-Sent Events:** Standard REST request/response updates paired with explicit UI query refreshes avoid idle socket pressure on sleeping free-tier instances.
-- **Flyway/Liquibase SQL migrations:** `ddl-auto: update` accelerated schema evolution across Phases 1–6; introducing versioned Flyway migrations is the immediate next production hardening step before multi-developer schema changes.
-- **Outbound email digests & custom task fields:** Alerts and `@`-mentions are surfaced in-app via `AlertsDrawer` and `GET /api/alerts`, leaving SMTP/email notification pipelines and dynamic custom field schemas out of scope.
+### 1. Manager Onboarding, Membership Sync & Invite Links
+- `Abhay Chauhan` creates teammates on `/team` (`POST /api/users`) with optional initial `projectIds` and edits/removes them via `PUT`/`DELETE /api/users/{userId}`.
+- **Project sync:** Updating `projectIds` adds newly checked memberships (immediately surfacing the user in project task assignee dropdowns) and removes unchecked ones while automatically unassigning them from that project's tasks and recording `UNASSIGNED` audit events.
+- **Safe deletion:** Deleting a user blocks self-deletion, transfers owned projects to the acting manager, removes memberships, task assignments, mentions, time entries, and dismissals, and updates `TaskActivityLog.actor` to the manager so historical timelines remain intact.
+- **Email & `?email=` login link flow:** `WelcomeEmailService` calls Resend over HTTPS (`POST https://api.resend.com/emails`, defaulting sender to `PulseGrid <onboarding@resend.dev>`) to bypass Render's blocked SMTP ports (`587`/`465`), falling back to SMTP if configured. Errors or missing credentials never fail provisioning; the API returns `emailSent: false` and `/team` shows a one-time **Copy Credentials** panel. Email CTAs point to `/login?email=<urlEncodedEmail>`, and `AppRoutes` clears any mismatched cached JWT in `localStorage` on `/login` so invited users immediately see a pre-filled sign-in form.
+
+### 2. Task State Machine, Blockers & Kanban Board
+- **Transition graph:** `TaskStateMachine` allows `BACKLOG` → `{IN_PROGRESS, BLOCKED}`, `IN_PROGRESS` ↔ `IN_REVIEW`, `IN_REVIEW` → `DONE`, controlled reopen (`DONE` → `IN_PROGRESS`), and `BLOCKED` ↔ captured `previousStatusBeforeBlock`.
+- **Blocker & cycle checks:** Moving into `DONE` fails (`409` / `400`) when any blocking prerequisite is not `DONE`. Adding a dependency in `TaskDependencyService` rejects self-dependencies, cross-project links, and cycles via iterative DFS across project edges.
+- **Kanban Board UI:** Both `/projects/:id` and `/tasks` switch between List and 5-column Board views. Dropping a card triggers `PUT /api/tasks/{id}`; rejected transitions immediately snap the card back and surface the exact server error banner.
+
+### 3. Collaboration, Time Logging & Alerts
+- **`@`-Mentions:** `CommentMentionParser` resolves `@Full Name`, `@FirstName`, and `@email` tokens strictly against active project members (excluding the comment author), writes deduplicated `TaskCommentMention` rows, and attaches `{ userId, name }` metadata to comment responses.
+- **Alerts Drawer:** `GET /api/alerts` merges deadline-based overdue task alerts (with per-user `alert_dismissals` keyed by task + due date so due-date extensions auto-resurface alerts) and unread `TaskCommentMention` rows cleanly inside the navbar alert bell.
+- **Per-Task Time Tracking:** Project members record entries (`0.01` to `24.00` hours plus optional note) via `TaskDetailDrawer`. Totals badge onto list rows and Kanban cards, and each entry appends a `"{userName} logged {hours}h"` activity row.
+- **Search & Keyboard Shortcuts:** `/tasks` combines multi-criteria filtering (`projectId`, `status`, `priority`, `assigneeId`, `overdueOnly`, `search`) with `"My Overdue"` and `"High Priority Open"` smart pills plus custom `localStorage` views per user. Global shortcuts (`/` search focus, `?` shortcut modal, `Esc` modal close) speed up navigation.

@@ -188,12 +188,24 @@ Stretch ideas are optional. They exist for candidates who finish the 10 with tim
 
 ---
 
-## Manager-Driven Member Onboarding & Welcome Email Setup
+## Manager-Driven Member Onboarding, Seeded Roster & Live Deployment
 
-- **Manager-only Team Directory (`/team`):** Visible in the sidebar exclusively for `MANAGER` accounts (`TeamPage`), listing workspace members, roles, assigned projects, and active task counts (`GET /api/users/team`), with an **Add Member** modal (`POST /api/users`, including optional initial `projectIds` assignment) and an **Edit Member** modal (`PUT/DELETE /api/users/{userId}`) supporting role/name edits, instant project roster sync (cascading task unassignments on removal so members appear/disappear immediately in project task dropdowns), and safe member deletion.
-- **Role-gated API (`POST/PUT/DELETE /api/users`):** Enforces `@PreAuthorize("hasRole('MANAGER')")`, validates unique email (`409 Conflict`), prevents manager self-demotion/self-deletion (`400 Bad Request`), hashes passwords with BCrypt, and delegates welcome email delivery to `WelcomeEmailService`.
-- **Optional HTTPS (Resend) & SMTP Environment Variables:**
-  - `RESEND_API_KEY` (preferred on cloud hosts like Render where outbound SMTP ports `587`/`465` are blocked; sends via HTTPS `POST https://api.resend.com/emails`)
-  - `RESEND_FROM_EMAIL` (default `PulseGrid <onboarding@resend.dev>`)
-  - `MAIL_HOST` (default `smtp.gmail.com`), `MAIL_PORT` (default `587`), `MAIL_USERNAME`, `MAIL_PASSWORD` (optional SMTP fallback when `RESEND_API_KEY` is unset; if neither is configured, user creation succeeds with `emailSent: false` and the UI displays a **Copy Credentials** fallback card)
-  - `APP_FRONTEND_URL` (default `https://frontend-gilt-tau-59.vercel.app`, used for the login link in the HTML welcome email)
+### Live Deployment & Demo Credentials
+- **Frontend (Vercel):** `https://frontend-gilt-tau-59.vercel.app`
+- **Backend API (Render):** `https://pulsegrid-api-r4x1.onrender.com` (`GET /api/health`)
+- **Manager (`MANAGER`):** `Abhay Chauhan` — `abhay@pulsegrid.io` / `Manager@123`
+- **Members (`MEMBER`, all password `Member@123`):** `Yash Gupta` (`yash@pulsegrid.io`), `Aditi Yadav` (`aditi@pulsegrid.io`), `Aaditya Upadhyay` (`aaditya@pulsegrid.io`), `Vishu Srivastava` (`vishu@pulsegrid.io`), `Snehil Saxena` (`snehil@pulsegrid.io`)
+
+### Onboarding & Email Configuration
+- **Manager-only Team Directory (`/team`):** Visible in the sidebar only for `MANAGER` accounts (`TeamPage`). Managers create users (`POST /api/users` with optional initial `projectIds`), edit names/roles/project memberships (`PUT /api/users/{userId}` with instant dropdown sync and cascading task unassignments on project removal), and safely delete members (`DELETE /api/users/{userId}`, transferring owned projects and re-attributing immutable `TaskActivityLog` actors).
+- **No Unauthenticated Self-Signup:** Public registration is intentionally omitted so external callers cannot self-assign `MANAGER` privileges or create zero-project orphaned accounts.
+- **Smart Invite Login Links & Fallback Card:** Welcome emails link to `/login?email=<urlEncodedEmail>`. Opening an invite link pre-fills the login email and clears any mismatched cached JWT in `localStorage` instead of redirecting to `/dashboard`. If Resend/SMTP fails or isn't configured (e.g., Resend's `onboarding@resend.dev` unverified-recipient sandbox limit), `POST /api/users` commits cleanly (`emailSent: false`) and the modal renders a one-time **Copy Credentials** card.
+- **Resend HTTPS & SMTP Environment Variables:**
+  - `RESEND_API_KEY`: preferred HTTPS email transport on Render (`POST https://api.resend.com/emails`), avoiding blocked SMTP ports `587`/`465`.
+  - `RESEND_FROM_EMAIL`: defaults to `PulseGrid <onboarding@resend.dev>`.
+  - `MAIL_HOST` (`smtp.gmail.com`), `MAIL_PORT` (`587`), `MAIL_USERNAME`, `MAIL_PASSWORD`: optional SMTP fallback when `RESEND_API_KEY` is blank.
+  - `APP_FRONTEND_URL`: defaults to `https://frontend-gilt-tau-59.vercel.app` for email CTA links.
+
+### Extended Features & Verification
+- **Workspace Extensions:** List / 5-column Kanban Board views (`/projects/:id`, `/tasks`) with immediate revert + error toast on illegal state transitions, multi-hop DFS dependency cycle detection, `@`-mentions in comments with alert bell tracking, per-task time entries (`0.01–24h`), saved filter views (`localStorage` per user + `"My Overdue"` / `"High Priority Open"` presets), and `/` + `?` keyboard shortcuts.
+- **Checks:** `mvn test` (`63` backend tests passing) and `npm run build` (`tsc && vite build` clean).

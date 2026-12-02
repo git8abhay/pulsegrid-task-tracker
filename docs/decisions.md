@@ -48,14 +48,26 @@
 - **Rejected:** Resetting the navbar badge to `0` when opening `AlertsDrawer`, computing manager badge counts from `myAlertCount` alone, or introducing a heavyweight external state store.
 - **Why:** Keeping `AppShell` subscribed to mutation events and calculating the badge count directly from the live `GET /api/alerts` payload guarantees the bell count always matches the exact undismissed overdue tasks and `@`-mentions shown in `AlertsDrawer`.
 
-## Decision 9: Intentional Exclusion of Unauthenticated Self-Signup (`POST /api/auth/register`)
+## Decision 9: Manager-Provisioned Onboarding (`/team`) Instead of Public Self-Signup
 
-- **Chose:** Omitting a public self-registration endpoint (`POST /api/auth/register`) and authenticating users strictly via `POST /api/auth/login` against provisioned/seeded accounts.
-- **Rejected:** Exposing an open internet sign-up endpoint that creates `MEMBER` (or client-supplied `Role`) accounts without manager authorization.
-- **Why:** PulseGrid models an internal B2B agency delivery workspace with strict RBAC boundaries. Public self-signup creates two security/product hazards: (1) privilege escalation risk if role parameters are ever misbound (`MANAGER` self-assignment), and (2) orphaned zero-project user accounts who cannot view or collaborate on any client project until manually added by a manager. In production, user onboarding is designed to plug cleanly into a `MANAGER`-only `POST /api/users` administration endpoint or a signed invite-token flow.
+- **Chose:** Omitting public registration (`POST /api/auth/register`) and gating account lifecycle (`POST/PUT/DELETE /api/users`) under `@PreAuthorize("hasRole('MANAGER')")` in `/team`, paired with `?email=` welcome invite links that clear mismatched cached sessions in `localStorage`.
+- **Rejected:** Open internet self-registration that creates `MEMBER` (or client-supplied `Role`) accounts without manager review.
+- **Why:** PulseGrid models an agency workspace with project-scoped RBAC. Public self-signup invites privilege escalation (`MANAGER` parameter binding) and creates stranded zero-project accounts unable to see any client board. Manager provisioning lets `Abhay Chauhan` assign initial projects cleanly (`projectIds`), synchronize memberships with automatic task unassignment (`UNASSIGNED` audit entries) when someone leaves a project, and safely delete accounts while transferring owned projects and re-attributing `TaskActivityLog.actor` rows.
 
 ## Decision 10: Safe Stale-Demo Reset in `DataSeeder` & `ddl-auto: update`-Safe Time-Log Events
 
-- **Chose:** Having `DataSeeder` detect obsolete demo emails (`manager@pulsegrid.io`, `priya@pulsegrid.io`, etc.) on startup, reset dependent tables in foreign-key-safe order before re-seeding the current 6-person team roster, and emitting `TaskTimeEntry` audit messages (`"{userName} logged {hours}h"`) as `ActivityEventType.COMMENT` rows.
+- **Chose:** Having `DataSeeder` detect obsolete starter demo emails (`manager@pulsegrid.io`, `priya@pulsegrid.io`, etc.) on startup, reset dependent tables in foreign-key-safe order before re-seeding the current 6-person team (`Abhay Chauhan`, `Yash Gupta`, `Aditi Yadav`, `Aaditya Upadhyay`, `Vishu Srivastava`, `Snehil Saxena`), and emitting `TaskTimeEntry` audit messages (`"{userName} logged {hours}h"`) as `ActivityEventType.COMMENT` rows.
 - **Rejected:** Keeping `userRepository.count() > 0` blindly (which left stale demo users in live PostgreSQL) or adding a new `TIME_LOGGED` enum literal under `ddl-auto: update` without a SQL migration to alter PostgreSQL's existing `task_activity_logs_event_type_check` constraint.
-- **Why:** `DataSeederIntegrationTest` confirms `DataSeeder` transitions existing PostgreSQL databases cleanly without FK errors or duplicate users, and reusing `ActivityEventType.COMMENT` ensures time-entry audit logging works immediately on Render PostgreSQL while rendering clearly in the existing timeline UI.
+- **Why:** `DataSeederIntegrationTest` confirms `DataSeeder` transitions existing PostgreSQL databases cleanly without FK errors or duplicate users, and reusing `ActivityEventType.COMMENT` keeps time-entry audit logging working on Render PostgreSQL while rendering inline in the existing timeline UI.
+
+## Decision 11: Resend HTTPS Delivery (`onboarding@resend.dev`) + Copy-Credentials Fallback
+
+- **Chose:** Delivering onboarding credentials in `WelcomeEmailService` over Resend's HTTPS API (`POST https://api.resend.com/emails` using Spring `RestClient`, defaulting sender to `PulseGrid <onboarding@resend.dev>`), logging exact non-2xx HTTP status/bodies, retaining SMTP as a local fallback, and returning `emailSent: false` (never throwing) so `TeamPage` shows a one-time **Copy Credentials** box.
+- **Rejected:** Relying exclusively on outbound SMTP ports `587`/`465` or rolling back user creation when mail delivery fails.
+- **Why:** Render blocks outbound SMTP ports `587`/`465` on web services, causing SMTP timeouts. Resend over HTTPS works cleanly inside Render without extra port configuration, and keeping user commits decoupled from email success lets `Abhay Chauhan` provision accounts even on Resend's unverified sandbox tier (`403` for unverified external recipients until a custom domain is attached).
+
+## Decision 12: Client Kanban Revert on Rejection & Per-User `localStorage` Filter Views
+
+- **Chose:** Sending `PUT /api/tasks/{id}` directly when dropping a Kanban card and reverting card state + surfacing the backend error toast/banner on `400`/`409`, alongside persisting custom `/tasks` filter presets in `localStorage` keyed by user ID.
+- **Rejected:** Duplicating full prerequisite blocker checks and `TaskStateMachine` transition matrices in TypeScript or adding another DB table solely for UI filter pills.
+- **Why:** Keeping transition authority strictly in `TaskStateMachine` avoids client/server drift across status/dependency rules, while per-user `localStorage` keys keep preset saving instant and zero-latency without schema bloat.

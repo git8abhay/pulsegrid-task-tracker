@@ -139,3 +139,18 @@ Perform a final production audit (`User.passwordHash` `@JsonIgnore`, `SecurityCo
 
 ### Manual Fixes & Audits
 - Confirmed in `RoleAndWorkflowIntegrationTest` that re-attributing `TaskActivityLog.actor` via JPQL update before `userRepository.delete` preserves historical task timelines without `actor_id` foreign-key or `NOT NULL` constraint errors.
+
+---
+
+## Phase 9: Smart Invite Login Links & Final Documentation Sync
+
+### Prompts Used
+1. **Resend Default Sender Fix & Error Body Logging (`1707370`):**
+   - Verified `RESEND_FROM_EMAIL` defaults to `PulseGrid <onboarding@resend.dev>` and logged Resend API non-2xx HTTP status + response bodies for fast debugging in Render logs.
+2. **Smart `?email=` Welcome Login Links (`15b9444`):**
+   - Updated `WelcomeEmailService.buildLoginUrl(email)` to append `?email=<urlEncodedEmail>`, added `AuthContext.clearSession()`, and updated `AppRoutes` + `LoginPage` so opening an invite link clears any mismatched cached session in `localStorage` instead of redirecting to `/dashboard` and pre-fills the login email input.
+3. **Submission & Architecture Documentation Update:**
+   - Updated `SUBMISSION.md`, `README.md`, `docs/architecture.md`, `docs/decisions.md`, `docs/schema.md`, and `docs/ai-prompts.md` with live URLs, the 6-member team roster, `/team` manager-driven onboarding design, Resend HTTPS + Copy Credentials fallback, Kanban/filter/mention/time-tracking behaviors, and verified `mvn test` (`63` tests) + `npm run build` checks.
+
+### Manual Fixes & Audits
+- Verified `clearSession()` clears `pulsegrid_jwt` without stripping `window.location.search` (`?email=...`), avoiding a redirect loop back to `/login` without the pre-filled email query parameter.
