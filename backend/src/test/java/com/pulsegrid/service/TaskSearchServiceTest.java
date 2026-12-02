@@ -48,8 +48,8 @@ class TaskSearchServiceTest {
         Project project = Project.builder().id(projectId).projectKey("FIN-CORE").name("FinTech Core Ledger").build();
         Task task = Task.builder().id(taskId).taskKey("FIN-CORE-1").project(project).build();
 
-        UserSummaryDto priya = new UserSummaryDto(UUID.randomUUID(), "priya@pulsegrid.io", "Priya Nair", Role.MEMBER, "#0D9488");
-        UserSummaryDto rohan = new UserSummaryDto(UUID.randomUUID(), "rohan@pulsegrid.io", "Rohan Kulkarni", Role.MEMBER, "#D97706");
+        UserSummaryDto yash = new UserSummaryDto(UUID.randomUUID(), "yash@pulsegrid.io", "Yash Gupta", Role.MEMBER, "#0D9488");
+        UserSummaryDto aaditya = new UserSummaryDto(UUID.randomUUID(), "aaditya@pulsegrid.io", "Aaditya Upadhyay", Role.MEMBER, "#D97706");
 
         TaskDto dto = new TaskDto(
                 taskId,
@@ -64,7 +64,7 @@ class TaskSearchServiceTest {
                 TaskPriority.HIGH,
                 LocalDate.of(2026, 12, 10),
                 false,
-                List.of(priya, rohan),
+                List.of(yash, aaditya),
                 List.of(),
                 List.of(TaskStatus.IN_REVIEW, TaskStatus.BLOCKED),
                 Instant.parse("2026-11-20T10:00:00Z"),
@@ -77,9 +77,9 @@ class TaskSearchServiceTest {
 
         UserPrincipal principal = UserPrincipal.from(User.builder()
                 .id(UUID.randomUUID())
-                .email("manager@pulsegrid.io")
+                .email("abhay@pulsegrid.io")
                 .passwordHash("hash")
-                .fullName("Aarav Mehta")
+                .fullName("Abhay Chauhan")
                 .role(Role.MANAGER)
                 .avatarColor("#4F46E5")
                 .build());
@@ -96,7 +96,7 @@ class TaskSearchServiceTest {
         assertThat(lines).hasSize(2);
         assertThat(lines[0]).isEqualTo("Task Key,Project,Title,Status,Priority,Due Date,Assignees,Updated At");
         assertThat(lines[1]).isEqualTo(
-                "FIN-CORE-1,FinTech Core Ledger,\"Reconcile \"\"ACH, Wire\"\" ledger\",IN_PROGRESS,HIGH,2026-12-10,\"Priya Nair, Rohan Kulkarni\",2026-12-01T08:30:00Z"
+                "FIN-CORE-1,FinTech Core Ledger,\"Reconcile \"\"ACH, Wire\"\" ledger\",IN_PROGRESS,HIGH,2026-12-10,\"Yash Gupta, Aaditya Upadhyay\",2026-12-01T08:30:00Z"
         );
     }
 }

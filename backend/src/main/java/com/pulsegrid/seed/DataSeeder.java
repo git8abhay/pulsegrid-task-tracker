@@ -14,6 +14,7 @@ import com.pulsegrid.domain.enums.ActivityEventType;
 import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.domain.enums.TaskPriority;
 import com.pulsegrid.domain.enums.TaskStatus;
+import com.pulsegrid.repository.AlertDismissalRepository;
 import com.pulsegrid.repository.ProjectMemberRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskActivityLogRepository;
@@ -21,6 +22,7 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -37,12 +39,21 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
 /**
- * Idempotent agency demo dataset initializer triggered on startup only when the {@code users} table is empty.
+ * Idempotent agency demo dataset initializer triggered on startup when the {@code users} table
+ * is empty or still holds obsolete demo accounts from an earlier seed revision.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
+
+    static final List<String> STALE_DEMO_EMAILS = List.of(
+            "manager@pulsegrid.io",
+            "priya@pulsegrid.io",
+            "rohan@pulsegrid.io",
+            "neha@pulsegrid.io",
+            "kabir@pulsegrid.io"
+    );
 
     private final UserRepository userRepository;
     private final ProjectRepository projectRepository;
@@ -51,62 +62,72 @@ public class DataSeeder implements CommandLineRunner {
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final TaskDependencyRepository taskDependencyRepository;
     private final TaskActivityLogRepository taskActivityLogRepository;
+    private final AlertDismissalRepository alertDismissalRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (userRepository.count() > 0) {
-            return;
+        long existingUserCount = userRepository.count();
+        if (existingUserCount > 0) {
+            boolean hasStaleDemoUsers = STALE_DEMO_EMAILS.stream()
+                    .anyMatch(userRepository::existsByEmailIgnoreCase);
+            if (!hasStaleDemoUsers) {
+                return;
+            }
+            log.info("Detected obsolete demo seed users; resetting demo dataset before re-seeding team roster...");
+            resetDemoDataset();
         }
 
         log.info("Seeding initial PulseGrid agency dataset...");
 
-        User aarav = saveUser("manager@pulsegrid.io", "Manager@123", "Aarav Mehta", Role.MANAGER, "#4F46E5");
-        User priya = saveUser("priya@pulsegrid.io", "Member@123", "Priya Nair", Role.MEMBER, "#0D9488");
-        User rohan = saveUser("rohan@pulsegrid.io", "Member@123", "Rohan Kulkarni", Role.MEMBER, "#D97706");
-        User neha = saveUser("neha@pulsegrid.io", "Member@123", "Neha Kapoor", Role.MEMBER, "#E11D48");
-        User kabir = saveUser("kabir@pulsegrid.io", "Member@123", "Kabir Verma", Role.MEMBER, "#2563EB");
+        User abhay = saveUser("abhay@pulsegrid.io", "Manager@123", "Abhay Chauhan", Role.MANAGER, "#4F46E5");
+        User yash = saveUser("yash@pulsegrid.io", "Member@123", "Yash Gupta", Role.MEMBER, "#0D9488");
+        User aditi = saveUser("aditi@pulsegrid.io", "Member@123", "Aditi Yadav", Role.MEMBER, "#E11D48");
+        User aaditya = saveUser("aaditya@pulsegrid.io", "Member@123", "Aaditya Upadhyay", Role.MEMBER, "#D97706");
+        User vishu = saveUser("vishu@pulsegrid.io", "Member@123", "Vishu Srivastava", Role.MEMBER, "#2563EB");
+        User snehil = saveUser("snehil@pulsegrid.io", "Member@123", "Snehil Saxena", Role.MEMBER, "#7C3AED");
 
         Project finCore = saveProject(
                 "FIN-CORE",
                 "FinTech Core Ledger",
                 "Multi-currency settlement engine, reconciliation webhooks, and compliance audit exports.",
-                aarav,
+                abhay,
                 false,
                 7
         );
-        addMembers(finCore, aarav, priya, rohan, neha);
+        addMembers(finCore, abhay, yash, aditi, aaditya, snehil);
 
         Project zepLog = saveProject(
                 "ZEP-LOG",
                 "Fleet Dispatch Portal",
                 "Real-time route telemetry, driver shift handoffs, and dispatch SLA alerting.",
-                aarav,
+                abhay,
                 false,
                 6
         );
-        addMembers(zepLog, aarav, rohan, kabir);
+        addMembers(zepLog, abhay, aaditya, vishu, snehil);
 
         Project medSync = saveProject(
                 "MED-SYNC",
                 "Clinic Appointment Engine",
                 "HL7-ready patient scheduling, SMS reminders, and provider calendar sync.",
-                aarav,
+                abhay,
                 false,
                 6
         );
-        addMembers(medSync, aarav, priya, neha, kabir);
+        addMembers(medSync, abhay, yash, aditi, vishu);
 
         Project legMig = saveProject(
                 "LEG-MIG",
                 "Legacy ERP Migration",
                 "Decommissioned Phase-1 batch ETL migration from on-prem Oracle to PostgreSQL.",
-                aarav,
+                abhay,
                 true,
                 3
         );
-        addMembers(legMig, aarav, priya, rohan);
+        addMembers(legMig, abhay, yash, aaditya);
 
         Instant now = Instant.now();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -118,8 +139,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Create immutable debit/credit postings table with currency scale constraints.",
                 TaskStatus.DONE, null, TaskPriority.HIGH,
                 today.minusDays(40), now.minus(45, ChronoUnit.DAYS), now.minus(42, ChronoUnit.DAYS));
-        assign(fin1, priya);
-        seedCompletedTimeline(fin1, aarav, priya, now.minus(45, ChronoUnit.DAYS), now.minus(42, ChronoUnit.DAYS),
+        assign(fin1, yash);
+        seedCompletedTimeline(fin1, abhay, yash, now.minus(45, ChronoUnit.DAYS), now.minus(42, ChronoUnit.DAYS),
                 "Verified zero-sum balance check across multi-leg settlements.");
 
         Task fin2 = saveTask(finCore, "FIN-CORE-2",
@@ -127,8 +148,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Reject replayed settlement callbacks older than 300 seconds.",
                 TaskStatus.DONE, null, TaskPriority.URGENT,
                 today.minusDays(26), now.minus(31, ChronoUnit.DAYS), now.minus(28, ChronoUnit.DAYS));
-        assign(fin2, rohan);
-        seedCompletedTimeline(fin2, aarav, rohan, now.minus(31, ChronoUnit.DAYS), now.minus(28, ChronoUnit.DAYS),
+        assign(fin2, aaditya);
+        seedCompletedTimeline(fin2, abhay, aaditya, now.minus(31, ChronoUnit.DAYS), now.minus(28, ChronoUnit.DAYS),
                 "Constant-time signature comparison deployed and verified in staging.");
 
         Task fin3 = saveTask(finCore, "FIN-CORE-3",
@@ -136,8 +157,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Prevent duplicate ledger postings when client payment gateways retry requests.",
                 TaskStatus.DONE, null, TaskPriority.MEDIUM,
                 today.minusDays(1), now.minus(6, ChronoUnit.DAYS), now.minus(2, ChronoUnit.DAYS));
-        assign(fin3, priya, neha);
-        seedCompletedTimeline(fin3, aarav, priya, now.minus(6, ChronoUnit.DAYS), now.minus(2, ChronoUnit.DAYS),
+        assign(fin3, yash, aditi);
+        seedCompletedTimeline(fin3, abhay, yash, now.minus(6, ChronoUnit.DAYS), now.minus(2, ChronoUnit.DAYS),
                 "Load-tested 500 concurrent retries with zero duplicate journal rows.");
 
         Task fin4 = saveTask(finCore, "FIN-CORE-4",
@@ -145,8 +166,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Investigate 1-cent residual discrepancy on EUR-to-INR batch settlements.",
                 TaskStatus.IN_PROGRESS, null, TaskPriority.URGENT,
                 today.minusDays(3), now.minus(8, ChronoUnit.DAYS), null);
-        assign(fin4, priya, aarav);
-        seedActiveTimeline(fin4, aarav, priya, now.minus(8, ChronoUnit.DAYS),
+        assign(fin4, yash, abhay);
+        seedActiveTimeline(fin4, abhay, yash, now.minus(8, ChronoUnit.DAYS),
                 "Isolated rounding drift to intermediate BigDecimal scale=2 truncation; switching to HALF_EVEN at scale=6.");
 
         Task fin5 = saveTask(finCore, "FIN-CORE-5",
@@ -154,9 +175,9 @@ public class DataSeeder implements CommandLineRunner {
                 "Generate signed S3 export for finance ops after FX reconciliation stabilizes.",
                 TaskStatus.BLOCKED, TaskStatus.IN_REVIEW, TaskPriority.HIGH,
                 today.minusDays(1), now.minus(7, ChronoUnit.DAYS), null);
-        assign(fin5, neha);
+        assign(fin5, aditi);
         addBlocker(fin5, fin4);
-        seedBlockedTimeline(fin5, aarav, neha, fin4, "IN_REVIEW", now.minus(7, ChronoUnit.DAYS),
+        seedBlockedTimeline(fin5, abhay, aditi, fin4, "IN_REVIEW", now.minus(7, ChronoUnit.DAYS),
                 "Held in BLOCKED until FIN-CORE-4 FX rounding fix lands in main.");
 
         Task fin6 = saveTask(finCore, "FIN-CORE-6",
@@ -164,17 +185,17 @@ public class DataSeeder implements CommandLineRunner {
                 "Implement exponential retry schedule with dead-letter notification.",
                 TaskStatus.IN_REVIEW, null, TaskPriority.HIGH,
                 weekEnd, now.minus(5, ChronoUnit.DAYS), null);
-        assign(fin6, rohan);
-        seedActiveTimeline(fin6, aarav, rohan, now.minus(5, ChronoUnit.DAYS),
-                "PR #142 open with WireMock timeout coverage; awaiting Aarav's review.");
+        assign(fin6, snehil);
+        seedActiveTimeline(fin6, abhay, snehil, now.minus(5, ChronoUnit.DAYS),
+                "PR #142 open with WireMock timeout coverage; awaiting Abhay's review.");
 
         Task fin7 = saveTask(finCore, "FIN-CORE-7",
                 "Build treasury balance anomaly alert rule",
                 "Trigger Slack webhook when intraday net outflow exceeds 15% rolling baseline.",
                 TaskStatus.BACKLOG, null, TaskPriority.MEDIUM,
                 today.plusDays(10), now.minus(3, ChronoUnit.DAYS), null);
-        assign(fin7, neha);
-        seedCreatedTimeline(fin7, aarav, neha, now.minus(3, ChronoUnit.DAYS));
+        assign(fin7, aaditya);
+        seedCreatedTimeline(fin7, abhay, aaditya, now.minus(3, ChronoUnit.DAYS));
 
         // --- ZEP-LOG tasks ---
         Task zep1 = saveTask(zepLog, "ZEP-LOG-1",
@@ -182,8 +203,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Normalize 10-second coordinate pings and filter invalid odometer spikes.",
                 TaskStatus.DONE, null, TaskPriority.HIGH,
                 today.minusDays(47), now.minus(52, ChronoUnit.DAYS), now.minus(49, ChronoUnit.DAYS));
-        assign(zep1, kabir);
-        seedCompletedTimeline(zep1, aarav, kabir, now.minus(52, ChronoUnit.DAYS), now.minus(49, ChronoUnit.DAYS),
+        assign(zep1, vishu);
+        seedCompletedTimeline(zep1, abhay, vishu, now.minus(52, ChronoUnit.DAYS), now.minus(49, ChronoUnit.DAYS),
                 "Throughput benchmark steady at 4k pings/sec.");
 
         Task zep2 = saveTask(zepLog, "ZEP-LOG-2",
@@ -191,8 +212,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Require dual scan confirmation before transferring cold-chain custody.",
                 TaskStatus.DONE, null, TaskPriority.MEDIUM,
                 today.minusDays(19), now.minus(24, ChronoUnit.DAYS), now.minus(21, ChronoUnit.DAYS));
-        assign(zep2, rohan);
-        seedCompletedTimeline(zep2, aarav, rohan, now.minus(24, ChronoUnit.DAYS), now.minus(21, ChronoUnit.DAYS),
+        assign(zep2, aaditya);
+        seedCompletedTimeline(zep2, abhay, aaditya, now.minus(24, ChronoUnit.DAYS), now.minus(21, ChronoUnit.DAYS),
                 "Signed off by fleet operations lead.");
 
         Task zep3 = saveTask(zepLog, "ZEP-LOG-3",
@@ -200,8 +221,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Emit dispatch exception when dock arrival slips past 20-minute window.",
                 TaskStatus.DONE, null, TaskPriority.HIGH,
                 today.minusDays(6), now.minus(12, ChronoUnit.DAYS), now.minus(8, ChronoUnit.DAYS));
-        assign(zep3, kabir, rohan);
-        seedCompletedTimeline(zep3, aarav, kabir, now.minus(12, ChronoUnit.DAYS), now.minus(8, ChronoUnit.DAYS),
+        assign(zep3, vishu, snehil);
+        seedCompletedTimeline(zep3, abhay, vishu, now.minus(12, ChronoUnit.DAYS), now.minus(8, ChronoUnit.DAYS),
                 "Merged after fixing boundary check on UTC midnight crossings.");
 
         Task zep4 = saveTask(zepLog, "ZEP-LOG-4",
@@ -209,8 +230,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Add jittered backoff to mobile telemetry client after cellular drop.",
                 TaskStatus.IN_PROGRESS, null, TaskPriority.URGENT,
                 today.minusDays(4), now.minus(9, ChronoUnit.DAYS), null);
-        assign(zep4, rohan);
-        seedActiveTimeline(zep4, aarav, rohan, now.minus(9, ChronoUnit.DAYS),
+        assign(zep4, aaditya);
+        seedActiveTimeline(zep4, abhay, aaditya, now.minus(9, ChronoUnit.DAYS),
                 "Reproduced connection burst locally; testing randomized 2s-30s backoff.");
 
         Task zep5 = saveTask(zepLog, "ZEP-LOG-5",
@@ -218,9 +239,9 @@ public class DataSeeder implements CommandLineRunner {
                 "Display revised arrival window once tunnel reconnect jitter is stabilized.",
                 TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS, TaskPriority.HIGH,
                 weekEnd, now.minus(6, ChronoUnit.DAYS), null);
-        assign(zep5, kabir);
+        assign(zep5, snehil);
         addBlocker(zep5, zep4);
-        seedBlockedTimeline(zep5, aarav, kabir, zep4, "IN_PROGRESS", now.minus(6, ChronoUnit.DAYS),
+        seedBlockedTimeline(zep5, abhay, snehil, zep4, "IN_PROGRESS", now.minus(6, ChronoUnit.DAYS),
                 "Waiting on ZEP-LOG-4 telemetry stability before enabling live ETA banner.");
 
         Task zep6 = saveTask(zepLog, "ZEP-LOG-6",
@@ -228,8 +249,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Aggregate dock wait time per carrier hub for billing reconciliation.",
                 TaskStatus.BACKLOG, null, TaskPriority.LOW,
                 today.plusDays(14), now.minus(2, ChronoUnit.DAYS), null);
-        assign(zep6, kabir);
-        seedCreatedTimeline(zep6, aarav, kabir, now.minus(2, ChronoUnit.DAYS));
+        assign(zep6, vishu);
+        seedCreatedTimeline(zep6, abhay, vishu, now.minus(2, ChronoUnit.DAYS));
 
         // --- MED-SYNC tasks ---
         Task med1 = saveTask(medSync, "MED-SYNC-1",
@@ -237,8 +258,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Map external EHR practitioner schedules into normalized appointment slots.",
                 TaskStatus.DONE, null, TaskPriority.HIGH,
                 today.minusDays(33), now.minus(38, ChronoUnit.DAYS), now.minus(35, ChronoUnit.DAYS));
-        assign(med1, neha);
-        seedCompletedTimeline(med1, aarav, neha, now.minus(38, ChronoUnit.DAYS), now.minus(35, ChronoUnit.DAYS),
+        assign(med1, aditi);
+        seedCompletedTimeline(med1, abhay, aditi, now.minus(38, ChronoUnit.DAYS), now.minus(35, ChronoUnit.DAYS),
                 "Validated against sandbox Epic FHIR R4 endpoint.");
 
         Task med2 = saveTask(medSync, "MED-SYNC-2",
@@ -246,8 +267,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Persist STOP/START SMS preferences with immutable audit timestamp.",
                 TaskStatus.DONE, null, TaskPriority.MEDIUM,
                 today.minusDays(12), now.minus(17, ChronoUnit.DAYS), now.minus(14, ChronoUnit.DAYS));
-        assign(med2, priya);
-        seedCompletedTimeline(med2, aarav, priya, now.minus(17, ChronoUnit.DAYS), now.minus(14, ChronoUnit.DAYS),
+        assign(med2, yash);
+        seedCompletedTimeline(med2, abhay, yash, now.minus(17, ChronoUnit.DAYS), now.minus(14, ChronoUnit.DAYS),
                 "HIPAA compliance checklist verified.");
 
         Task med3 = saveTask(medSync, "MED-SYNC-3",
@@ -255,8 +276,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Use pessimistic row lock on slot reservation to eliminate race conditions.",
                 TaskStatus.DONE, null, TaskPriority.MEDIUM,
                 today.minusDays(2), now.minus(7, ChronoUnit.DAYS), now.minus(4, ChronoUnit.DAYS));
-        assign(med3, kabir);
-        seedCompletedTimeline(med3, aarav, kabir, now.minus(7, ChronoUnit.DAYS), now.minus(4, ChronoUnit.DAYS),
+        assign(med3, vishu);
+        seedCompletedTimeline(med3, abhay, vishu, now.minus(7, ChronoUnit.DAYS), now.minus(4, ChronoUnit.DAYS),
                 "Parallel booking stress test passed 100/100 runs.");
 
         Task med4 = saveTask(medSync, "MED-SYNC-4",
@@ -264,8 +285,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Preserve clinic wall-clock time across spring/fall daylight transitions.",
                 TaskStatus.IN_REVIEW, null, TaskPriority.URGENT,
                 today.minusDays(2), now.minus(6, ChronoUnit.DAYS), null);
-        assign(med4, priya, kabir);
-        seedActiveTimeline(med4, aarav, priya, now.minus(6, ChronoUnit.DAYS),
+        assign(med4, yash, vishu);
+        seedActiveTimeline(med4, abhay, yash, now.minus(6, ChronoUnit.DAYS),
                 "Switched recurrence expansion to ZoneId instead of fixed UTC offset; awaiting final QA.");
 
         Task med5 = saveTask(medSync, "MED-SYNC-5",
@@ -273,8 +294,8 @@ public class DataSeeder implements CommandLineRunner {
                 "Queue reminders for confirmed appointments respecting patient opt-out flags.",
                 TaskStatus.IN_PROGRESS, null, TaskPriority.HIGH,
                 today, now.minus(4, ChronoUnit.DAYS), null);
-        assign(med5, neha);
-        seedActiveTimeline(med5, aarav, neha, now.minus(4, ChronoUnit.DAYS),
+        assign(med5, aditi);
+        seedActiveTimeline(med5, abhay, aditi, now.minus(4, ChronoUnit.DAYS),
                 "Twilio template approved; wiring idempotent dispatch window.");
 
         Task med6 = saveTask(medSync, "MED-SYNC-6",
@@ -282,9 +303,9 @@ public class DataSeeder implements CommandLineRunner {
                 "Allow clinicians to float across downtown and suburban clinic schedules.",
                 TaskStatus.BLOCKED, TaskStatus.IN_REVIEW, TaskPriority.MEDIUM,
                 today.plusDays(7), now.minus(5, ChronoUnit.DAYS), null);
-        assign(med6, priya);
+        assign(med6, yash);
         addBlocker(med6, med5);
-        seedBlockedTimeline(med6, aarav, priya, med5, "IN_REVIEW", now.minus(5, ChronoUnit.DAYS),
+        seedBlockedTimeline(med6, abhay, yash, med5, "IN_REVIEW", now.minus(5, ChronoUnit.DAYS),
                 "Blocked until MED-SYNC-5 reminder routing supports multi-site clinic IDs.");
 
         // --- LEG-MIG (archived) tasks ---
@@ -293,26 +314,39 @@ public class DataSeeder implements CommandLineRunner {
                 "One-time ETL backfill into archived accounting tables.",
                 TaskStatus.DONE, null, TaskPriority.HIGH,
                 today.minusDays(65), now.minus(70, ChronoUnit.DAYS), now.minus(60, ChronoUnit.DAYS));
-        assign(leg1, priya);
-        seedCreatedTimeline(leg1, aarav, priya, now.minus(70, ChronoUnit.DAYS));
+        assign(leg1, yash);
+        seedCreatedTimeline(leg1, abhay, yash, now.minus(70, ChronoUnit.DAYS));
 
         Task leg2 = saveTask(legMig, "LEG-MIG-2",
                 "Validate row-count parity across archived invoices",
                 "Compare checksum totals between Oracle export and Postgres target.",
                 TaskStatus.DONE, null, TaskPriority.MEDIUM,
                 today.minusDays(58), now.minus(63, ChronoUnit.DAYS), now.minus(55, ChronoUnit.DAYS));
-        assign(leg2, rohan);
-        seedCreatedTimeline(leg2, aarav, rohan, now.minus(63, ChronoUnit.DAYS));
+        assign(leg2, aaditya);
+        seedCreatedTimeline(leg2, abhay, aaditya, now.minus(63, ChronoUnit.DAYS));
 
         Task leg3 = saveTask(legMig, "LEG-MIG-3",
                 "Decommission read-only Oracle staging replica",
                 "Retained for historical reference after project archival.",
                 TaskStatus.BACKLOG, null, TaskPriority.LOW,
                 today.minusDays(10), now.minus(50, ChronoUnit.DAYS), null);
-        assign(leg3, priya);
-        seedCreatedTimeline(leg3, aarav, priya, now.minus(50, ChronoUnit.DAYS));
+        assign(leg3, yash);
+        seedCreatedTimeline(leg3, abhay, yash, now.minus(50, ChronoUnit.DAYS));
 
-        log.info("Seeded 5 users, 4 projects, and 22 tasks successfully.");
+        log.info("Seeded 6 users, 4 projects, and 22 tasks successfully.");
+    }
+
+    private void resetDemoDataset() {
+        alertDismissalRepository.deleteAllInBatch();
+        entityManager.createQuery("delete from TaskActivityLog").executeUpdate();
+        taskDependencyRepository.deleteAllInBatch();
+        taskAssigneeRepository.deleteAllInBatch();
+        taskRepository.deleteAllInBatch();
+        projectMemberRepository.deleteAllInBatch();
+        projectRepository.deleteAllInBatch();
+        userRepository.deleteAllInBatch();
+        entityManager.flush();
+        entityManager.clear();
     }
 
     private User saveUser(String email, String rawPassword, String fullName, Role role, String avatarColor) {

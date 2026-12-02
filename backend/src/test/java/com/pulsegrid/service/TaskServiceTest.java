@@ -289,7 +289,7 @@ class TaskServiceTest {
                 .status(TaskStatus.IN_REVIEW)
                 .dueDate(LocalDate.of(2026, 12, 10))
                 .build();
-        User member = User.builder().id(memberId).email("priya@pg.dev").passwordHash("h").fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+        User member = User.builder().id(memberId).email("yash@pulsegrid.io").passwordHash("h").fullName("Yash Gupta").role(Role.MEMBER).avatarColor("#0D9488").build();
         TaskAssignee assignment = TaskAssignee.builder()
                 .id(new TaskAssigneeId(taskId, memberId))
                 .task(task)
@@ -326,8 +326,8 @@ class TaskServiceTest {
         UUID assigneeId = UUID.randomUUID();
 
         Project project = Project.builder().id(projectId).projectKey("FIN").name("FinTech").taskSequence(0).build();
-        User manager = User.builder().id(managerId).email("mgr@pg.dev").passwordHash("h").fullName("Aarav Mehta").role(Role.MANAGER).avatarColor("#4F46E5").build();
-        User priya = User.builder().id(assigneeId).email("priya@pg.dev").passwordHash("h").fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+        User manager = User.builder().id(managerId).email("abhay@pulsegrid.io").passwordHash("h").fullName("Abhay Chauhan").role(Role.MANAGER).avatarColor("#4F46E5").build();
+        User yash = User.builder().id(assigneeId).email("yash@pulsegrid.io").passwordHash("h").fullName("Yash Gupta").role(Role.MEMBER).avatarColor("#0D9488").build();
 
         UserPrincipal principal = UserPrincipal.from(manager);
         SecurityContextHolder.getContext().setAuthentication(
@@ -336,7 +336,7 @@ class TaskServiceTest {
 
         when(projectRepository.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
         when(userRepository.findById(managerId)).thenReturn(Optional.of(manager));
-        when(userRepository.findById(assigneeId)).thenReturn(Optional.of(priya));
+        when(userRepository.findById(assigneeId)).thenReturn(Optional.of(yash));
         when(projectMemberRepository.existsByIdProjectIdAndIdUserId(projectId, assigneeId)).thenReturn(true);
         when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> {
             Task t = invocation.getArgument(0);
@@ -352,6 +352,6 @@ class TaskServiceTest {
         );
 
         verify(activityLogger).logCreated(any(Task.class), org.mockito.ArgumentMatchers.eq(manager));
-        verify(activityLogger).logAssigned(any(Task.class), org.mockito.ArgumentMatchers.eq(manager), org.mockito.ArgumentMatchers.eq(priya));
+        verify(activityLogger).logAssigned(any(Task.class), org.mockito.ArgumentMatchers.eq(manager), org.mockito.ArgumentMatchers.eq(yash));
     }
 }

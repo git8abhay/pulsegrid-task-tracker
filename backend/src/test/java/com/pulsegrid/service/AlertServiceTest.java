@@ -60,8 +60,8 @@ class AlertServiceTest {
         UUID taskId = UUID.randomUUID();
 
         User member = User.builder()
-                .id(memberId).email("priya@pulsegrid.io").passwordHash("h")
-                .fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+                .id(memberId).email("yash@pulsegrid.io").passwordHash("h")
+                .fullName("Yash Gupta").role(Role.MEMBER).avatarColor("#0D9488").build();
         Project project = Project.builder().id(projectId).projectKey("FIN-CORE").name("FinTech Core").archived(false).build();
 
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -97,7 +97,7 @@ class AlertServiceTest {
         UUID userId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         Project project = Project.builder().id(UUID.randomUUID()).projectKey("FIN-CORE").name("FinTech").archived(false).build();
-        User user = User.builder().id(userId).email("priya@pulsegrid.io").fullName("Priya").role(Role.MEMBER).build();
+        User user = User.builder().id(userId).email("yash@pulsegrid.io").fullName("Yash").role(Role.MEMBER).build();
         LocalDate overdueDate = LocalDate.now(ZoneOffset.UTC).minusDays(3);
         Task task = Task.builder()
                 .id(taskId).taskKey("FIN-CORE-9").project(project)

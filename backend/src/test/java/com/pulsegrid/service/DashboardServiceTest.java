@@ -54,11 +54,11 @@ class DashboardServiceTest {
         UUID projectId = UUID.randomUUID();
 
         User manager = User.builder()
-                .id(managerId).email("manager@pulsegrid.io").passwordHash("h")
-                .fullName("Aarav Mehta").role(Role.MANAGER).avatarColor("#4F46E5").build();
-        User priya = User.builder()
-                .id(memberId).email("priya@pulsegrid.io").passwordHash("h")
-                .fullName("Priya Nair").role(Role.MEMBER).avatarColor("#0D9488").build();
+                .id(managerId).email("abhay@pulsegrid.io").passwordHash("h")
+                .fullName("Abhay Chauhan").role(Role.MANAGER).avatarColor("#4F46E5").build();
+        User yash = User.builder()
+                .id(memberId).email("yash@pulsegrid.io").passwordHash("h")
+                .fullName("Yash Gupta").role(Role.MEMBER).avatarColor("#0D9488").build();
 
         Project project = Project.builder().id(projectId).projectKey("FIN-CORE").name("FinTech Core").archived(false).build();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -66,7 +66,7 @@ class DashboardServiceTest {
         Task overdueTask = Task.builder()
                 .id(UUID.randomUUID()).taskKey("FIN-CORE-1").project(project)
                 .status(TaskStatus.IN_PROGRESS).priority(TaskPriority.HIGH)
-                .dueDate(today.minusDays(2)).build();
+                .dueDate(today.minusDays(8)).build();
         Task dueTodayTask = Task.builder()
                 .id(UUID.randomUUID()).taskKey("FIN-CORE-2").project(project)
                 .status(TaskStatus.BACKLOG).priority(TaskPriority.MEDIUM)
@@ -80,12 +80,12 @@ class DashboardServiceTest {
         when(taskRepository.findActiveTasksByProjectIds(List.of(projectId)))
                 .thenReturn(List.of(overdueTask, dueTodayTask, completedRecent));
         when(projectMemberRepository.findByProjectIdInWithUser(List.of(projectId))).thenReturn(List.of(
-                ProjectMember.builder().id(new ProjectMemberId(projectId, memberId)).project(project).user(priya).build()
+                ProjectMember.builder().id(new ProjectMemberId(projectId, memberId)).project(project).user(yash).build()
         ));
         when(taskAssigneeRepository.findByTaskIdInWithUser(List.of(overdueTask.getId(), dueTodayTask.getId(), completedRecent.getId())))
                 .thenReturn(List.of(
-                        TaskAssignee.builder().id(new TaskAssigneeId(overdueTask.getId(), memberId)).task(overdueTask).user(priya).build(),
-                        TaskAssignee.builder().id(new TaskAssigneeId(completedRecent.getId(), memberId)).task(completedRecent).user(priya).build()
+                        TaskAssignee.builder().id(new TaskAssigneeId(overdueTask.getId(), memberId)).task(overdueTask).user(yash).build(),
+                        TaskAssignee.builder().id(new TaskAssigneeId(completedRecent.getId(), memberId)).task(completedRecent).user(yash).build()
                 ));
 
         DashboardResponse response = dashboardService.getDashboard(UserPrincipal.from(manager));

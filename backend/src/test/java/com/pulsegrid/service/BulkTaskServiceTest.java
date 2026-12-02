@@ -39,9 +39,9 @@ class BulkTaskServiceTest {
         UUID task3 = UUID.randomUUID();
         UserPrincipal principal = UserPrincipal.from(User.builder()
                 .id(UUID.randomUUID())
-                .email("manager@pulsegrid.io")
+                .email("abhay@pulsegrid.io")
                 .passwordHash("hash")
-                .fullName("Aarav Mehta")
+                .fullName("Abhay Chauhan")
                 .role(Role.MANAGER)
                 .avatarColor("#4F46E5")
                 .build());
@@ -76,9 +76,9 @@ class BulkTaskServiceTest {
     void executeBulkRejectsMissingActionParameters() {
         UserPrincipal principal = UserPrincipal.from(User.builder()
                 .id(UUID.randomUUID())
-                .email("manager@pulsegrid.io")
+                .email("abhay@pulsegrid.io")
                 .passwordHash("hash")
-                .fullName("Aarav Mehta")
+                .fullName("Abhay Chauhan")
                 .role(Role.MANAGER)
                 .avatarColor("#4F46E5")
                 .build());
@@ -100,9 +100,9 @@ class BulkTaskServiceTest {
     void executeBulkRejectsMemberForAssignmentAndDueDateActions() {
         UserPrincipal member = UserPrincipal.from(User.builder()
                 .id(UUID.randomUUID())
-                .email("priya@pulsegrid.io")
+                .email("yash@pulsegrid.io")
                 .passwordHash("hash")
-                .fullName("Priya Nair")
+                .fullName("Yash Gupta")
                 .role(Role.MEMBER)
                 .avatarColor("#0D9488")
                 .build());
