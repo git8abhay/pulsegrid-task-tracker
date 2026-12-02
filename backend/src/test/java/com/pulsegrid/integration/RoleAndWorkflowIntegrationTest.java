@@ -779,6 +779,43 @@ class RoleAndWorkflowIntegrationTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void rejectsMultiHopCircularDependencyChain() throws Exception {
+        String managerToken = login("abhay@pulsegrid.io", "Manager@123");
+        Project finCore = projectRepository.findByProjectKeyIgnoreCase("FIN-CORE").orElseThrow();
+
+        UUID taskA = createTaskAs(managerToken, finCore.getId(), "Chain Task A");
+        UUID taskB = createTaskAs(managerToken, finCore.getId(), "Chain Task B");
+        UUID taskC = createTaskAs(managerToken, finCore.getId(), "Chain Task C");
+
+        // Create 2-hop chain: A blocked by B, B blocked by C
+        mockMvc.perform(post("/api/tasks/{taskId}/blockers/{blockingTaskId}", taskA, taskB)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        mockMvc.perform(post("/api/tasks/{taskId}/blockers/{blockingTaskId}", taskB, taskC)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // Closing the 3-hop cycle (C blocked by A -> C -> A -> B -> C) must be rejected with 400 Bad Request
+        mockMvc.perform(post("/api/tasks/{taskId}/blockers/{blockingTaskId}", taskC, taskA)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Circular dependency")));
+
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskA)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskB)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskC)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+    }
+
     private String login(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
