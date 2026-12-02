@@ -38,4 +38,8 @@ public interface TaskTimeEntryRepository extends JpaRepository<TaskTimeEntry, UU
     @Modifying
     @Query("delete from TaskTimeEntry te where te.task.id = :taskId")
     void deleteByTaskId(@Param("taskId") UUID taskId);
+
+    @Modifying
+    @Query("delete from TaskTimeEntry te where te.user.id = :userId")
+    void deleteByUserId(@Param("userId") UUID userId);
 }

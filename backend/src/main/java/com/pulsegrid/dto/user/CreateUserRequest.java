@@ -6,8 +6,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+import java.util.UUID;
+
 /**
- * Manager-submitted payload to provision a new workspace user.
+ * Manager-submitted payload to provision a new workspace user with optional initial project assignments.
  */
 public record CreateUserRequest(
         @NotBlank(message = "Name is required")
@@ -24,6 +27,11 @@ public record CreateUserRequest(
         String password,
 
         @NotNull(message = "Role is required")
-        Role role
+        Role role,
+
+        List<UUID> projectIds
 ) {
+    public CreateUserRequest(String name, String email, String password, Role role) {
+        this(name, email, password, role, List.of());
+    }
 }

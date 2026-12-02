@@ -37,4 +37,8 @@ public interface TaskCommentMentionRepository extends JpaRepository<TaskCommentM
     @Modifying
     @Query("delete from TaskCommentMention m where m.task.id = :taskId")
     void deleteByTaskId(@Param("taskId") UUID taskId);
+
+    @Modifying
+    @Query("delete from TaskCommentMention m where m.mentionedUser.id = :userId")
+    void deleteByMentionedUserId(@Param("userId") UUID userId);
 }

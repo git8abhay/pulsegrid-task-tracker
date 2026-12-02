@@ -17,4 +17,6 @@ public interface AlertDismissalRepository extends JpaRepository<AlertDismissal, 
     List<AlertDismissal> findByUserId(UUID userId);
 
     void deleteByTaskId(UUID taskId);
+
+    void deleteByUserId(UUID userId);
 }

@@ -30,4 +30,6 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     long countByIdProjectId(UUID projectId);
 
     void deleteByIdProjectIdAndIdUserId(UUID projectId, UUID userId);
+
+    void deleteByIdUserId(UUID userId);
 }

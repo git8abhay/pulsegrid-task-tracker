@@ -6,14 +6,21 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.HtmlUtils;
 
+import java.util.List;
+import java.util.Map;
+
 /**
- * Delivers HTML workspace onboarding credentials via SMTP when configured, falling back
- * gracefully without failing user provisioning when SMTP credentials are absent or unreachable.
+ * Delivers HTML workspace onboarding credentials via HTTPS (Resend API) first when {@code RESEND_API_KEY}
+ * is configured, falling back to SMTP ({@link JavaMailSender}) or graceful manual-sharing status when
+ * email delivery is unconfigured or unreachable.
  */
 @Slf4j
 @Service
@@ -21,8 +28,15 @@ import org.springframework.web.util.HtmlUtils;
 public class WelcomeEmailService {
 
     private static final String SUBJECT = "You've been added to PulseGrid — Workspace Login Credentials";
+    private static final String RESEND_EMAILS_URL = "https://api.resend.com/emails";
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
+
+    @Value("${app.resend.api-key:}")
+    private String resendApiKey;
+
+    @Value("${app.resend.from-email:PulseGrid <onboarding@resend.dev>}")
+    private String resendFromEmail;
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -34,37 +48,77 @@ public class WelcomeEmailService {
     private String frontendUrl;
 
     public WelcomeEmailResult sendWelcomeEmail(User newUser, String rawPassword, String invitedByName) {
+        String loginUrl = buildLoginUrl();
+        String htmlBody = buildHtmlBody(newUser, rawPassword, invitedByName, loginUrl);
+
+        if (!isBlank(resendApiKey)) {
+            try {
+                sendViaResend(newUser.getEmail(), htmlBody);
+                log.info("Sent PulseGrid welcome email via Resend HTTPS API to {}", newUser.getEmail());
+                return new WelcomeEmailResult(
+                        true,
+                        "Welcome email with login credentials sent to " + newUser.getEmail() + "."
+                );
+            } catch (Exception ex) {
+                log.warn("Resend HTTPS email delivery failed for {}: {}", newUser.getEmail(), ex.getMessage());
+                if (isBlank(mailUsername) || isBlank(mailPassword)) {
+                    return new WelcomeEmailResult(
+                            false,
+                            "User created, but HTTPS welcome email delivery failed. Please share credentials manually."
+                    );
+                }
+            }
+        }
+
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null || isBlank(mailUsername) || isBlank(mailPassword)) {
-            log.info("SMTP credentials not configured; skipping welcome email delivery for {}", newUser.getEmail());
+            log.info("Email delivery not configured (no RESEND_API_KEY or SMTP credentials); skipping welcome email for {}", newUser.getEmail());
             return new WelcomeEmailResult(
                     false,
-                    "User created. SMTP is not configured — copy and share login credentials manually."
+                    "User created. Email delivery is not configured — copy and share login credentials manually."
             );
         }
 
-        String loginUrl = buildLoginUrl();
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(mailUsername.trim());
             helper.setTo(newUser.getEmail());
             helper.setSubject(SUBJECT);
-            helper.setText(buildHtmlBody(newUser, rawPassword, invitedByName, loginUrl), true);
+            helper.setText(htmlBody, true);
 
             mailSender.send(message);
-            log.info("Sent PulseGrid welcome email to {}", newUser.getEmail());
+            log.info("Sent PulseGrid welcome email via SMTP to {}", newUser.getEmail());
             return new WelcomeEmailResult(
                     true,
                     "Welcome email with login credentials sent to " + newUser.getEmail() + "."
             );
         } catch (Exception ex) {
-            log.warn("Failed to send welcome email to {}: {}", newUser.getEmail(), ex.getMessage());
+            log.warn("Failed to send welcome email via SMTP to {}: {}", newUser.getEmail(), ex.getMessage());
             return new WelcomeEmailResult(
                     false,
                     "User created, but welcome email delivery failed. Please share credentials manually."
             );
         }
+    }
+
+    protected void sendViaResend(String recipientEmail, String htmlBody) {
+        String from = isBlank(resendFromEmail) ? "PulseGrid <onboarding@resend.dev>" : resendFromEmail.trim();
+        Map<String, Object> payload = Map.of(
+                "from", from,
+                "to", List.of(recipientEmail),
+                "subject", SUBJECT,
+                "html", htmlBody
+        );
+
+        RestClient.create()
+                .post()
+                .uri(RESEND_EMAILS_URL)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + resendApiKey.trim())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     String buildLoginUrl() {

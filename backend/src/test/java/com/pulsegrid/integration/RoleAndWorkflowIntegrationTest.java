@@ -902,6 +902,152 @@ class RoleAndWorkflowIntegrationTest {
         userRepository.deleteById(createdUserId);
     }
 
+    @Test
+    void managerCanCreateWithProjectsEditRosterCascadeUnassignAndDeleteUserSafely() throws Exception {
+        String managerToken = login("abhay@pulsegrid.io", "Manager@123");
+        String yashToken = login("yash@pulsegrid.io", "Member@123");
+        User manager = userRepository.findByEmailIgnoreCase("abhay@pulsegrid.io").orElseThrow();
+
+        Project finCore = projectRepository.findByProjectKeyIgnoreCase("FIN-CORE").orElseThrow();
+        Project zepLog = projectRepository.findByProjectKeyIgnoreCase("ZEP-LOG").orElseThrow();
+        Project medSync = projectRepository.findByProjectKeyIgnoreCase("MED-SYNC").orElseThrow();
+
+        // Create member directly assigned to FIN-CORE and ZEP-LOG
+        MvcResult createRes = mockMvc.perform(post("/api/users")
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Kabir Nair",
+                                  "email": "kabir.new@pulsegrid.io",
+                                  "password": "Password@123",
+                                  "role": "MEMBER",
+                                  "projectIds": ["%s", "%s"]
+                                }
+                                """.formatted(finCore.getId(), zepLog.getId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignedProjectKeys.length()").value(2))
+                .andReturn();
+
+        UUID newUserId = UUID.fromString(readJson(createRes).get("id").asText());
+
+        // Member is immediately assignable to a task in FIN-CORE
+        MvcResult finTaskRes = mockMvc.perform(post("/api/projects/{id}/tasks", finCore.getId())
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Onboarding roster check",
+                                  "priority": "HIGH",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(newUserId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignees[0].id").value(newUserId.toString()))
+                .andReturn();
+        UUID finTaskId = UUID.fromString(readJson(finTaskRes).get("id").asText());
+
+        // Member logs time & posts comment (creating TaskActivityLog + TaskTimeEntry rows owned by newUserId)
+        String newUserToken = login("kabir.new@pulsegrid.io", "Password@123");
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", finTaskId)
+                        .header("Authorization", bearer(newUserToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 1.0, "note": "Initial setup"}
+                                """))
+                .andExpect(status().isCreated());
+
+        // Member cannot call PUT or DELETE /api/users/{id}
+        mockMvc.perform(put("/api/users/{id}", newUserId)
+                        .header("Authorization", bearer(yashToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Blocked", "role": "MEMBER", "projectIds": []}
+                                """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/users/{id}", newUserId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isForbidden());
+
+        // Manager cannot demote or delete own account
+        mockMvc.perform(put("/api/users/{id}", manager.getId())
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Abhay Chauhan", "role": "MEMBER"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/users/{id}", manager.getId())
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Cannot delete your own manager account"));
+
+        // Manager updates user name/role and swaps projects: drops FIN-CORE, keeps ZEP-LOG, adds MED-SYNC
+        mockMvc.perform(put("/api/users/{id}", newUserId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Kabir Nair Lead",
+                                  "role": "MANAGER",
+                                  "projectIds": ["%s", "%s"]
+                                }
+                                """.formatted(zepLog.getId(), medSync.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Kabir Nair Lead"))
+                .andExpect(jsonPath("$.role").value("MANAGER"))
+                .andExpect(jsonPath("$.assignedProjectCount").value(2));
+
+        // Dropping FIN-CORE automatically unassigned Kabir from FIN-CORE task and wrote UNASSIGNED log
+        mockMvc.perform(get("/api/tasks/{taskId}", finTaskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignees.length()").value(0));
+
+        MvcResult timelineAfterSwap = mockMvc.perform(get("/api/tasks/{taskId}/timeline", finTaskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(timelineAfterSwap.getResponse().getContentAsString()).contains("UNASSIGNED");
+
+        // Assign Kabir to a MED-SYNC task, then delete user and verify clean cascade without FK errors
+        MvcResult medTaskRes = mockMvc.perform(post("/api/projects/{id}/tasks", medSync.getId())
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Deletion cascade check",
+                                  "priority": "MEDIUM",
+                                  "assigneeIds": ["%s"]
+                                }
+                                """.formatted(newUserId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID medTaskId = UUID.fromString(readJson(medTaskRes).get("id").asText());
+
+        mockMvc.perform(delete("/api/users/{id}", newUserId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.existsById(newUserId)).isFalse();
+
+        // MED-SYNC task remains intact with 0 assignees and preserved timeline
+        mockMvc.perform(get("/api/tasks/{taskId}", medTaskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignees.length()").value(0));
+
+        // Clean up temporary test tasks
+        mockMvc.perform(delete("/api/tasks/{taskId}", finTaskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/tasks/{taskId}", medTaskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+    }
+
     private String login(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

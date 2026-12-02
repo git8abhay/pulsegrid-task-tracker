@@ -35,6 +35,9 @@ public interface TaskAssigneeRepository extends JpaRepository<TaskAssignee, Task
 
     List<TaskAssignee> findByIdUserId(UUID userId);
 
+    @Query("select ta from TaskAssignee ta join fetch ta.task where ta.id.userId = :userId")
+    List<TaskAssignee> findByIdUserIdWithTask(@Param("userId") UUID userId);
+
     void deleteByIdTaskId(UUID taskId);
 
     void deleteByTaskProjectIdAndIdUserId(UUID projectId, UUID userId);

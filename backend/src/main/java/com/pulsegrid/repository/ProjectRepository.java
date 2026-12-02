@@ -24,6 +24,8 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     List<Project> findByArchivedFalseOrderByUpdatedAtDesc();
 
+    List<Project> findByOwnerId(UUID ownerId);
+
     @Query("""
             select distinct pm.project
             from ProjectMember pm
