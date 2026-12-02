@@ -5,6 +5,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Columns3,
+  LayoutList,
   Link2,
   Pencil,
   Plus,
@@ -13,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
+import { KanbanBoard } from '../components/tasks/KanbanBoard';
 import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 import {
   ALL_TASK_STATUSES,
@@ -54,6 +57,9 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'ALL'>('ALL');
+  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
 
   // Edit Project modal state
   const [editOpen, setEditOpen] = useState(false);
@@ -125,6 +131,37 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     if (statusFilter === 'ALL') return tasks;
     return tasks.filter((t) => t.status === statusFilter);
   }, [tasks, statusFilter]);
+
+  const handleMoveBoardTask = async (task: TaskItem, targetStatus: TaskStatus) => {
+    const previousTasks = tasks;
+    setBoardError(null);
+    setMovingTaskId(task.id);
+    setTasks((prev) =>
+      prev.map((item) => (item.id === task.id ? { ...item, status: targetStatus } : item))
+    );
+
+    try {
+      const { data } = await api.put<TaskItem>(`/tasks/${task.id}`, {
+        title: task.title,
+        description: task.description ?? null,
+        priority: task.priority,
+        dueDate: task.dueDate ?? null,
+        status: targetStatus,
+        assigneeIds: task.assignees.map((a) => a.id),
+      });
+      setTasks((prev) => prev.map((item) => (item.id === task.id ? data : item)));
+      const refreshedProject = await api.get<ProjectDetail>(`/projects/${projectId}`);
+      setProject(refreshedProject.data);
+      notifyAlertsChanged();
+      notifyDashboardChanged();
+      notifyProjectsChanged();
+    } catch (err) {
+      setTasks(previousTasks);
+      setBoardError(extractApiErrorMessage(err, `Failed to move ${task.taskKey} to ${getStatusLabel(targetStatus)}.`));
+    } finally {
+      setMovingTaskId(null);
+    }
+  };
 
   const openEditModal = async () => {
     if (!project) return;
@@ -395,144 +432,204 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </div>
             </section>
 
-            {/* Two-column body: Task List + Members Panel */}
+            {/* Two-column body: Task List + Members Panel (Board expands to full width) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Project Task List */}
-              <section className="lg:col-span-8 rounded-xl border border-line bg-surface shadow-card overflow-hidden">
+              {/* Project Tasks */}
+              <section
+                className={`${
+                  viewMode === 'board' ? 'lg:col-span-12' : 'lg:col-span-8'
+                } rounded-xl border border-line bg-surface shadow-card overflow-hidden`}
+              >
                 <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-sm font-semibold text-ink">Project Tasks</h3>
-                    <span className="font-mono text-xs text-ink-muted">({filteredTasks.length})</span>
+                    <span className="font-mono text-xs text-ink-muted">
+                      ({viewMode === 'board' ? tasks.length : filteredTasks.length})
+                    </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={openCreateTaskModal}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-hover transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Create Task
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div
+                      role="group"
+                      aria-label="Task view mode"
+                      className="inline-flex items-center rounded-lg border border-line bg-surface-chrome/70 p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('list')}
+                        aria-pressed={viewMode === 'list'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          viewMode === 'list'
+                            ? 'bg-surface text-ink shadow-card border border-line'
+                            : 'text-ink-secondary hover:text-ink'
+                        }`}
+                      >
+                        <LayoutList className="h-3.5 w-3.5" />
+                        List
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('board')}
+                        aria-pressed={viewMode === 'board'}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          viewMode === 'board'
+                            ? 'bg-surface text-ink shadow-card border border-line'
+                            : 'text-ink-secondary hover:text-ink'
+                        }`}
+                      >
+                        <Columns3 className="h-3.5 w-3.5" />
+                        Board
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={openCreateTaskModal}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-accent-hover transition-colors focus:outline-none focus:ring-2 focus:ring-accent/40"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Create Task
+                    </button>
+                  </div>
                 </div>
 
-                {/* Status filter pills */}
-                <div className="px-4 py-2 bg-surface-chrome/60 border-b border-line flex items-center gap-1.5 overflow-x-auto">
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter('ALL')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-                      statusFilter === 'ALL'
-                        ? 'bg-accent text-white shadow-sm'
-                        : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
-                    }`}
-                  >
-                    All ({tasks.length})
-                  </button>
-                  {ALL_TASK_STATUSES.map((status) => {
-                    const count = project.taskCounts[status] ?? 0;
-                    const active = statusFilter === status;
-                    return (
+                {viewMode === 'board' ? (
+                  <div className="p-3 sm:p-4">
+                    <KanbanBoard
+                      tasks={tasks}
+                      onSelectTask={(id) => setActiveTaskId(id)}
+                      onMoveTask={handleMoveBoardTask}
+                      transitionError={boardError}
+                      onDismissError={() => setBoardError(null)}
+                      movingTaskId={movingTaskId}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {/* Status filter pills */}
+                    <div className="px-4 py-2 bg-surface-chrome/60 border-b border-line flex items-center gap-1.5 overflow-x-auto">
                       <button
-                        key={status}
                         type="button"
-                        onClick={() => setStatusFilter(status)}
+                        onClick={() => setStatusFilter('ALL')}
                         className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-                          active
+                          statusFilter === 'ALL'
                             ? 'bg-accent text-white shadow-sm'
                             : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
                         }`}
                       >
-                        {getStatusLabel(status)} ({count})
+                        All ({tasks.length})
                       </button>
-                    );
-                  })}
-                </div>
+                      {ALL_TASK_STATUSES.map((status) => {
+                        const count = project.taskCounts[status] ?? 0;
+                        const active = statusFilter === status;
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() => setStatusFilter(status)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                              active
+                                ? 'bg-accent text-white shadow-sm'
+                                : 'text-ink-secondary hover:text-ink hover:bg-surface-hover'
+                            }`}
+                          >
+                            {getStatusLabel(status)} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-surface border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        <th className="px-4 py-2.5">Key</th>
-                        <th className="px-4 py-2.5">Title</th>
-                        <th className="px-4 py-2.5">Status</th>
-                        <th className="px-4 py-2.5">Priority</th>
-                        <th className="px-4 py-2.5">Due Date</th>
-                        <th className="px-4 py-2.5 text-right">Assignees</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line text-xs">
-                      {filteredTasks.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-ink-secondary">
-                            No tasks match this filter in {project.projectKey}.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredTasks.map((task) => {
-                          const unfinishedBlockers = task.blockers.filter(
-                            (b) => b.status !== 'DONE'
-                          );
-                          return (
-                            <tr
-                              key={task.id}
-                              onClick={() => setActiveTaskId(task.id)}
-                              className="cursor-pointer hover:bg-surface-hover transition-colors"
-                            >
-                              <td className="px-4 py-2.5 font-mono font-semibold text-ink whitespace-nowrap">
-                                {task.taskKey}
-                              </td>
-                              <td className="px-4 py-2.5 min-w-[200px]">
-                                <div className="font-medium text-ink">{task.title}</div>
-                                {unfinishedBlockers.length > 0 && (
-                                  <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-rose-700 dark:text-rose-300 font-mono">
-                                    <Link2 className="h-3 w-3" />
-                                    Blocked by {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <StatusBadge status={task.status} />
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <PriorityBadge priority={task.priority} />
-                              </td>
-                              <td className="px-4 py-2.5 font-mono whitespace-nowrap">
-                                {task.dueDate ? (
-                                  <span
-                                    className={
-                                      task.overdue
-                                        ? 'text-rose-700 dark:text-rose-400 font-semibold'
-                                        : 'text-ink-secondary'
-                                    }
-                                  >
-                                    {task.dueDate}
-                                  </span>
-                                ) : (
-                                  <span className="text-ink-muted">—</span>
-                                )}
-                              </td>
-                              <td className="px-4 py-2.5 text-right">
-                                {task.assignees.length === 0 ? (
-                                  <span className="text-ink-muted">Unassigned</span>
-                                ) : (
-                                  <div className="inline-flex items-center -space-x-1 justify-end">
-                                    {task.assignees.map((assignee) => (
-                                      <UserAvatar key={assignee.id} user={assignee} size="xs" />
-                                    ))}
-                                  </div>
-                                )}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-surface border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                            <th className="px-4 py-2.5">Key</th>
+                            <th className="px-4 py-2.5">Title</th>
+                            <th className="px-4 py-2.5">Status</th>
+                            <th className="px-4 py-2.5">Priority</th>
+                            <th className="px-4 py-2.5">Due Date</th>
+                            <th className="px-4 py-2.5 text-right">Assignees</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line text-xs">
+                          {filteredTasks.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="px-4 py-8 text-center text-ink-secondary">
+                                No tasks match this filter in {project.projectKey}.
                               </td>
                             </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                          ) : (
+                            filteredTasks.map((task) => {
+                              const unfinishedBlockers = task.blockers.filter(
+                                (b) => b.status !== 'DONE'
+                              );
+                              return (
+                                <tr
+                                  key={task.id}
+                                  onClick={() => setActiveTaskId(task.id)}
+                                  className="cursor-pointer hover:bg-surface-hover transition-colors"
+                                >
+                                  <td className="px-4 py-2.5 font-mono font-semibold text-ink whitespace-nowrap">
+                                    {task.taskKey}
+                                  </td>
+                                  <td className="px-4 py-2.5 min-w-[200px]">
+                                    <div className="font-medium text-ink">{task.title}</div>
+                                    {unfinishedBlockers.length > 0 && (
+                                      <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-rose-700 dark:text-rose-300 font-mono">
+                                        <Link2 className="h-3 w-3" />
+                                        Blocked by {unfinishedBlockers.map((b) => b.taskKey).join(', ')}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <StatusBadge status={task.status} />
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <PriorityBadge priority={task.priority} />
+                                  </td>
+                                  <td className="px-4 py-2.5 font-mono whitespace-nowrap">
+                                    {task.dueDate ? (
+                                      <span
+                                        className={
+                                          task.overdue
+                                            ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                                            : 'text-ink-secondary'
+                                        }
+                                      >
+                                        {task.dueDate}
+                                      </span>
+                                    ) : (
+                                      <span className="text-ink-muted">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right">
+                                    {task.assignees.length === 0 ? (
+                                      <span className="text-ink-muted">Unassigned</span>
+                                    ) : (
+                                      <div className="inline-flex items-center -space-x-1 justify-end">
+                                        {task.assignees.map((assignee) => (
+                                          <UserAvatar key={assignee.id} user={assignee} size="xs" />
+                                        ))}
+                                      </div>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </section>
 
               {/* Project Members Panel */}
-              <aside className="lg:col-span-4 rounded-xl border border-line bg-surface shadow-card overflow-hidden">
+              <aside
+                className={`${
+                  viewMode === 'board' ? 'lg:col-span-12' : 'lg:col-span-4'
+                } rounded-xl border border-line bg-surface shadow-card overflow-hidden`}
+              >
                 <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-ink-muted" />

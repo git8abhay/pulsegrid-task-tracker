@@ -5,8 +5,10 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  Columns3,
   Download,
   Inbox,
+  LayoutList,
   Link2,
   Plus,
   RotateCcw,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { BulkReportModal } from '../components/tasks/BulkReportModal';
+import { KanbanBoard } from '../components/tasks/KanbanBoard';
 import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 import {
   ALL_TASK_PRIORITIES,
@@ -94,6 +97,11 @@ export function AllTasksPage() {
 
   // Task detail drawer state
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+
+  // List / Board view state
+  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
 
   // Create Task modal state
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
@@ -196,8 +204,8 @@ export function AllTasksPage() {
       const { data } = await api.get<PagedResponse<TaskItem>>('/tasks', {
         params: {
           ...buildFilterQueryParams(),
-          page,
-          size: PAGE_SIZE,
+          page: viewMode === 'board' ? 0 : page,
+          size: viewMode === 'board' ? 100 : PAGE_SIZE,
         },
       });
       setPagedData(data);
@@ -206,7 +214,7 @@ export function AllTasksPage() {
     } finally {
       setLoading(false);
     }
-  }, [buildFilterQueryParams, page]);
+  }, [buildFilterQueryParams, page, viewMode]);
 
   useEffect(() => {
     void fetchTasks();
@@ -231,6 +239,51 @@ export function AllTasksPage() {
     setSortBy('updatedAt');
     setSortDir('desc');
     setPage(0);
+  };
+
+  const handleMoveBoardTask = async (task: TaskItem, targetStatus: TaskStatus) => {
+    const previousPagedData = pagedData;
+    setBoardError(null);
+    setMovingTaskId(task.id);
+    setPagedData((prev) =>
+      prev
+        ? {
+            ...prev,
+            content: prev.content.map((item) =>
+              item.id === task.id ? { ...item, status: targetStatus } : item
+            ),
+          }
+        : prev
+    );
+
+    try {
+      const { data } = await api.put<TaskItem>(`/tasks/${task.id}`, {
+        title: task.title,
+        description: task.description ?? null,
+        priority: task.priority,
+        dueDate: task.dueDate ?? null,
+        status: targetStatus,
+        assigneeIds: task.assignees.map((a) => a.id),
+      });
+      setPagedData((prev) =>
+        prev
+          ? {
+              ...prev,
+              content: prev.content.map((item) => (item.id === task.id ? data : item)),
+            }
+          : prev
+      );
+      notifyAlertsChanged();
+      notifyDashboardChanged();
+      notifyProjectsChanged();
+    } catch (err) {
+      setPagedData(previousPagedData);
+      setBoardError(
+        extractApiErrorMessage(err, `Failed to move ${task.taskKey} to ${getStatusLabel(targetStatus)}.`)
+      );
+    } finally {
+      setMovingTaskId(null);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -414,8 +467,41 @@ export function AllTasksPage() {
               )}
             </div>
 
-            {/* Sort & CSV Export */}
+            {/* Sort, View Mode & CSV Export */}
             <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <div
+                role="group"
+                aria-label="Task view mode"
+                className="inline-flex items-center rounded-lg border border-line bg-surface-chrome/70 p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  aria-pressed={viewMode === 'list'}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-surface text-ink shadow-card border border-line'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <LayoutList className="h-3.5 w-3.5" />
+                  List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('board')}
+                  aria-pressed={viewMode === 'board'}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    viewMode === 'board'
+                      ? 'bg-surface text-ink shadow-card border border-line'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  <Columns3 className="h-3.5 w-3.5" />
+                  Board
+                </button>
+              </div>
+
               <div className="inline-flex items-center rounded-lg border border-line bg-surface overflow-hidden">
                 <span className="px-2.5 py-1.5 bg-surface-chrome/70 border-r border-line text-[11px] font-medium text-ink-secondary">
                   Sort
@@ -605,8 +691,25 @@ export function AllTasksPage() {
           </div>
         )}
 
-        {/* Task Table */}
-        <section className="rounded-xl border border-line bg-surface shadow-card overflow-hidden">
+        {/* Task Table or Kanban Board */}
+        {viewMode === 'board' ? (
+          <section className="rounded-xl border border-line bg-surface p-3 sm:p-4 shadow-card">
+            {loading && !pagedData ? (
+              <div className="py-10 text-center text-xs text-ink-secondary">Loading board...</div>
+            ) : (
+              <KanbanBoard
+                tasks={tasks}
+                showProjectKey
+                onSelectTask={(id) => setActiveTaskId(id)}
+                onMoveTask={handleMoveBoardTask}
+                transitionError={boardError}
+                onDismissError={() => setBoardError(null)}
+                movingTaskId={movingTaskId}
+              />
+            )}
+          </section>
+        ) : (
+          <section className="rounded-xl border border-line bg-surface shadow-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -757,7 +860,8 @@ export function AllTasksPage() {
               </button>
             </div>
           </div>
-        </section>
+          </section>
+        )}
       </div>
 
       {/* Floating Bulk Action Bar */}

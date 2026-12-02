@@ -40,11 +40,34 @@ export interface OverdueAlert {
   assignees: UserSummary[];
 }
 
+export interface MentionAlert {
+  mentionId: string;
+  commentId: string;
+  taskId: string;
+  taskKey: string;
+  projectId: string;
+  projectKey: string;
+  projectName: string;
+  taskTitle: string;
+  mentionedByUserId: string;
+  mentionedByName: string;
+  commentText: string;
+  createdAt: string;
+}
+
+export interface DismissMentionResponse {
+  mentionId: string;
+  taskId: string;
+  dismissed: boolean;
+}
+
 export interface AlertsResponse {
   myAlerts: OverdueAlert[];
   teamAlerts: OverdueAlert[];
   myAlertCount: number;
   teamAlertCount: number;
+  mentions?: MentionAlert[];
+  unreadMentionCount?: number;
 }
 
 export interface DismissAlertResponse {
@@ -160,6 +183,7 @@ export interface TaskItem {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  totalLoggedHours?: number;
 }
 
 export interface CreateTaskPayload {
@@ -237,6 +261,11 @@ export type ActivityEventType =
   | 'BLOCKER_REMOVED'
   | 'COMMENT';
 
+export interface TaskCommentMention {
+  userId: string;
+  name: string;
+}
+
 export interface TaskActivityLog {
   id: string;
   taskId: string;
@@ -248,4 +277,29 @@ export interface TaskActivityLog {
   newValue: string | null;
   commentText: string | null;
   createdAt: string;
+  mentions?: TaskCommentMention[];
+}
+
+export interface TaskTimeEntry {
+  id: string;
+  userId: string;
+  userName: string;
+  hours: number;
+  note: string | null;
+  loggedAt: string;
+}
+
+export interface TaskTimeEntriesResponse {
+  entries: TaskTimeEntry[];
+  totalHours: number;
+}
+
+export interface CreateTimeEntryPayload {
+  hours: number;
+  note?: string;
+}
+
+export interface CreateTimeEntryResponse {
+  entry: TaskTimeEntry;
+  totalHours: number;
 }
