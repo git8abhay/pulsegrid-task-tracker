@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  AtSign,
   Check,
+  Clock,
   Link2,
   Lock,
   MessageSquarePlus,
@@ -22,12 +24,17 @@ import api, {
 } from '../../lib/api';
 import { Link } from '../../lib/router';
 import type {
+  CreateTimeEntryResponse,
   PagedResponse,
   ProjectDetail,
+  ProjectMember,
   TaskActivityLog,
+  TaskCommentMention,
   TaskItem,
   TaskPriority,
   TaskStatus,
+  TaskTimeEntriesResponse,
+  TaskTimeEntry,
   UpdateTaskPayload,
 } from '../../types/api';
 import {
@@ -101,6 +108,17 @@ export function TaskDetailDrawer({
   const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [mentionQuery, setMentionQuery] = useState<{ startIndex: number; query: string } | null>(null);
+  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
+  const commentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Time Tracking state
+  const [timeEntries, setTimeEntries] = useState<TaskTimeEntry[]>([]);
+  const [totalLoggedHours, setTotalLoggedHours] = useState<number>(0);
+  const [timeHoursInput, setTimeHoursInput] = useState('');
+  const [timeNoteInput, setTimeNoteInput] = useState('');
+  const [loggingTime, setLoggingTime] = useState(false);
+  const [timeError, setTimeError] = useState<string | null>(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -123,18 +141,25 @@ export function TaskDetailDrawer({
       setTransitionError(null);
       setBlockerError(null);
       setCommentError(null);
+      setMentionQuery(null);
+      setTimeError(null);
+      setTimeHoursInput('');
+      setTimeNoteInput('');
       setDeleteError(null);
       setConfirmDelete(false);
 
       try {
-        const [taskRes, timelineRes] = await Promise.all([
+        const [taskRes, timelineRes, timeEntriesRes] = await Promise.all([
           api.get<TaskItem>(`/tasks/${targetId}`),
           api.get<TaskActivityLog[]>(`/tasks/${targetId}/timeline`),
+          api.get<TaskTimeEntriesResponse>(`/tasks/${targetId}/time-entries`),
         ]);
         const loadedTask = taskRes.data;
         setTask(loadedTask);
         syncFormFromTask(loadedTask);
         setTimeline(timelineRes.data);
+        setTimeEntries(timeEntriesRes.data.entries);
+        setTotalLoggedHours(timeEntriesRes.data.totalHours ?? 0);
 
         const [projRes, projTasksRes] = await Promise.all([
           api.get<ProjectDetail>(`/projects/${loadedTask.projectId}`),
@@ -172,13 +197,16 @@ export function TaskDetailDrawer({
   }, [open, onClose]);
 
   const refreshTaskAndTimeline = useCallback(async (targetId: string, projectIdForRefresh?: string) => {
-    const [taskRes, timelineRes] = await Promise.all([
+    const [taskRes, timelineRes, timeEntriesRes] = await Promise.all([
       api.get<TaskItem>(`/tasks/${targetId}`),
       api.get<TaskActivityLog[]>(`/tasks/${targetId}/timeline`),
+      api.get<TaskTimeEntriesResponse>(`/tasks/${targetId}/time-entries`),
     ]);
     const refreshedTask = taskRes.data;
     setTask(refreshedTask);
     setTimeline(timelineRes.data);
+    setTimeEntries(timeEntriesRes.data.entries);
+    setTotalLoggedHours(timeEntriesRes.data.totalHours ?? 0);
 
     const pid = projectIdForRefresh ?? refreshedTask.projectId;
     if (pid) {
@@ -225,6 +253,15 @@ export function TaskDetailDrawer({
     const existingBlockerIds = new Set(task.blockers.map((b) => b.id));
     return projectTasks.filter((t) => t.id !== task.id && !existingBlockerIds.has(t.id));
   }, [task, projectTasks]);
+
+  const mentionSuggestions = useMemo<ProjectMember[]>(() => {
+    if (!mentionQuery || !project) return [];
+    const q = mentionQuery.query.trim().toLowerCase();
+    return project.members.filter((m) => {
+      if (!q) return true;
+      return m.fullName.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
+    });
+  }, [mentionQuery, project]);
 
   if (!open || !taskId) {
     return null;
@@ -335,6 +372,70 @@ export function TaskDetailDrawer({
     }
   };
 
+  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const nextValue = e.target.value;
+    const cursor = e.target.selectionStart ?? nextValue.length;
+    setCommentText(nextValue);
+
+    const beforeCursor = nextValue.slice(0, cursor);
+    const atIndex = beforeCursor.lastIndexOf('@');
+    if (atIndex >= 0) {
+      const charBeforeAt = atIndex === 0 ? ' ' : beforeCursor[atIndex - 1];
+      const fragment = beforeCursor.slice(atIndex + 1);
+      const validBoundary = /\s|[([<{,;:"']/.test(charBeforeAt);
+      if (validBoundary && !fragment.includes('\n') && fragment.length <= 32) {
+        setMentionQuery({ startIndex: atIndex, query: fragment });
+        setMentionActiveIndex(0);
+        return;
+      }
+    }
+    setMentionQuery(null);
+  };
+
+  const insertMention = (member: ProjectMember) => {
+    if (!mentionQuery) return;
+    const textarea = commentTextareaRef.current;
+    const cursor = textarea?.selectionStart ?? mentionQuery.startIndex + 1 + mentionQuery.query.length;
+    const prefix = commentText.slice(0, mentionQuery.startIndex);
+    const suffix = commentText.slice(cursor);
+    const inserted = `@${member.fullName} `;
+    const nextValue = prefix + inserted + suffix;
+    const nextCursorPos = prefix.length + inserted.length;
+
+    setCommentText(nextValue);
+    setMentionQuery(null);
+    setMentionActiveIndex(0);
+
+    window.requestAnimationFrame(() => {
+      if (commentTextareaRef.current) {
+        commentTextareaRef.current.focus();
+        commentTextareaRef.current.setSelectionRange(nextCursorPos, nextCursorPos);
+      }
+    });
+  };
+
+  const handleCommentKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!mentionQuery || mentionSuggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setMentionActiveIndex((prev) => (prev + 1) % mentionSuggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMentionActiveIndex((prev) => (prev - 1 + mentionSuggestions.length) % mentionSuggestions.length);
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      const target = mentionSuggestions[mentionActiveIndex] ?? mentionSuggestions[0];
+      if (target) {
+        insertMention(target);
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setMentionQuery(null);
+    }
+  };
+
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!task || !commentText.trim()) return;
@@ -346,11 +447,42 @@ export function TaskDetailDrawer({
       });
       await refreshTaskAndTimeline(task.id, task.projectId);
       setCommentText('');
+      setMentionQuery(null);
+      notifyAlertsChanged();
       onTaskUpdated?.();
     } catch (err) {
       setCommentError(extractApiErrorMessage(err, 'Failed to post comment.'));
     } finally {
       setPostingComment(false);
+    }
+  };
+
+  const handleLogTime = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!task) return;
+    const parsedHours = Number.parseFloat(timeHoursInput);
+    if (!Number.isFinite(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
+      setTimeError('Please enter hours between 0.01 and 24.');
+      return;
+    }
+
+    setLoggingTime(true);
+    setTimeError(null);
+    try {
+      await api.post<CreateTimeEntryResponse>(`/tasks/${task.id}/time-entries`, {
+        hours: parsedHours,
+        note: timeNoteInput.trim() || undefined,
+      });
+      setTimeHoursInput('');
+      setTimeNoteInput('');
+      await refreshTaskAndTimeline(task.id, task.projectId);
+      notifyDashboardChanged();
+      notifyProjectsChanged();
+      onTaskUpdated?.();
+    } catch (err) {
+      setTimeError(extractApiErrorMessage(err, 'Failed to log time entry.'));
+    } finally {
+      setLoggingTime(false);
     }
   };
 
@@ -882,6 +1014,93 @@ export function TaskDetailDrawer({
                 </form>
               </section>
 
+              {/* Time Tracking Section */}
+              <section className="pt-4 border-t border-line space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-ink-muted" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                      Time Tracking
+                    </h3>
+                  </div>
+                  <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md border border-line bg-surface-subtle text-ink">
+                    {totalLoggedHours}h logged
+                  </span>
+                </div>
+
+                {timeError && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                    <span>{timeError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleLogTime} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0.01"
+                    max="24"
+                    required
+                    value={timeHoursInput}
+                    onChange={(e) => {
+                      setTimeHoursInput(e.target.value);
+                      setTimeError(null);
+                    }}
+                    placeholder="Hours (e.g. 1.5)"
+                    aria-label="Hours"
+                    className={`${inputClass} sm:w-32 text-xs`}
+                  />
+                  <input
+                    type="text"
+                    maxLength={1000}
+                    value={timeNoteInput}
+                    onChange={(e) => setTimeNoteInput(e.target.value)}
+                    placeholder="Optional work note..."
+                    aria-label="Time entry note"
+                    className={`${inputClass} flex-1 text-xs`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={loggingTime || !timeHoursInput}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover hover:border-line-strong disabled:opacity-40 shrink-0 transition-colors"
+                  >
+                    <Clock className="h-3.5 w-3.5 text-accent" />
+                    {loggingTime ? 'Logging...' : 'Log Time'}
+                  </button>
+                </form>
+
+                {timeEntries.length === 0 ? (
+                  <div className="rounded-lg border border-line bg-surface-subtle/50 px-3 py-2 text-xs text-ink-secondary">
+                    No time logged on this task yet.
+                  </div>
+                ) : (
+                  <ul className="rounded-lg border border-line divide-y divide-line">
+                    {timeEntries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="px-3 py-2 flex items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-ink">{entry.userName}</span>
+                            <span className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-accent-soft text-accent-text border border-accent-border">
+                              {entry.hours}h
+                            </span>
+                          </div>
+                          {entry.note && (
+                            <p className="text-ink-secondary mt-0.5 break-words">{entry.note}</p>
+                          )}
+                        </div>
+                        <span className="font-mono text-[10px] text-ink-muted shrink-0 mt-0.5">
+                          {formatTimestamp(entry.loggedAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
               {/* Append-Only Activity Timeline */}
               <section className="pt-4 border-t border-line space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -906,15 +1125,57 @@ export function TaskDetailDrawer({
                       <span>{commentError}</span>
                     </div>
                   )}
-                  <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start">
-                    <textarea
-                      rows={2}
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      placeholder="Write an immutable comment on this task..."
-                      aria-label="Add comment"
-                      className={`${inputClass} flex-1 py-2 text-xs`}
-                    />
+                  <div className="relative flex flex-col sm:flex-row gap-2 items-stretch sm:items-start">
+                    <div className="relative flex-1">
+                      {mentionQuery && mentionSuggestions.length > 0 && (
+                        <div
+                          role="listbox"
+                          aria-label="Mention project member"
+                          className="absolute bottom-full left-0 right-0 mb-1.5 z-20 max-h-48 overflow-y-auto rounded-xl border border-line bg-surface shadow-elevated py-1"
+                        >
+                          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted flex items-center gap-1 border-b border-line">
+                            <AtSign className="h-3 w-3 text-accent" />
+                            Mention project member
+                          </div>
+                          {mentionSuggestions.map((member, idx) => (
+                            <button
+                              key={member.userId}
+                              type="button"
+                              role="option"
+                              aria-selected={idx === mentionActiveIndex}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                insertMention(member);
+                              }}
+                              className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-xs transition-colors ${
+                                idx === mentionActiveIndex
+                                  ? 'bg-accent-soft text-ink'
+                                  : 'text-ink hover:bg-surface-hover'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <UserAvatar user={member} size="xs" />
+                                <span className="font-medium truncate">{member.fullName}</span>
+                              </div>
+                              <span className="font-mono text-[10px] text-ink-muted truncate">
+                                {member.email}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <textarea
+                        ref={commentTextareaRef}
+                        rows={2}
+                        value={commentText}
+                        onChange={handleCommentChange}
+                        onKeyDown={handleCommentKeyDown}
+                        placeholder="Write a comment... Type @ to mention a teammate"
+                        aria-label="Add comment"
+                        className={`${inputClass} py-2 text-xs`}
+                      />
+                    </div>
                     <button
                       type="submit"
                       disabled={!commentText.trim() || postingComment}
@@ -932,6 +1193,48 @@ export function TaskDetailDrawer({
       </aside>
     </div>
   );
+}
+
+function renderCommentWithMentions(
+  commentText: string,
+  mentions?: TaskCommentMention[]
+): React.ReactNode {
+  if (!mentions || mentions.length === 0) {
+    return commentText;
+  }
+
+  const tokens = Array.from(
+    new Set(
+      mentions.flatMap((m) => {
+        const trimmed = m.name.trim();
+        const first = trimmed.split(/\s+/)[0];
+        return first && first !== trimmed ? [`@${trimmed}`, `@${first}`] : [`@${trimmed}`];
+      })
+    )
+  ).sort((a, b) => b.length - a.length);
+
+  if (tokens.length === 0) {
+    return commentText;
+  }
+
+  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(`(${escaped.join('|')})(?![A-Za-z0-9_])`, 'gi');
+  const parts = commentText.split(pattern);
+
+  return parts.map((part, idx) => {
+    const isMatch = tokens.some((token) => token.toLowerCase() === part.toLowerCase());
+    if (!isMatch) {
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    }
+    return (
+      <span
+        key={idx}
+        className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-amber-100/90 text-amber-900 border border-amber-300/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30 font-medium text-[11px]"
+      >
+        {part}
+      </span>
+    );
+  });
 }
 
 function TimelineRow({ entry }: { entry: TaskActivityLog }) {
@@ -956,7 +1259,7 @@ function TimelineRow({ entry }: { entry: TaskActivityLog }) {
 
         {entry.eventType === 'COMMENT' && entry.commentText && (
           <div className="mt-1.5 rounded-lg border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
-            {entry.commentText}
+            {renderCommentWithMentions(entry.commentText, entry.mentions)}
           </div>
         )}
       </div>

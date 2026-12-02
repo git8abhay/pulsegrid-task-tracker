@@ -19,8 +19,10 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
-    if (to === window.location.pathname) {
-      setPathname(to);
+    const nextPathname = to.split('?')[0] || '/';
+    const currentFull = window.location.pathname + window.location.search;
+    if (to === currentFull) {
+      setPathname(nextPathname);
       return;
     }
     if (options?.replace) {
@@ -28,7 +30,7 @@ export function RouterProvider({ children }: { children: React.ReactNode }) {
     } else {
       window.history.pushState(null, '', to);
     }
-    setPathname(to);
+    setPathname(nextPathname);
   }, []);
 
   return (

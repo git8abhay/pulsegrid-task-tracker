@@ -121,6 +121,22 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const taskIdParam = params.get('taskId');
+    if (taskIdParam) {
+      setActiveTaskId(taskIdParam);
+    }
+    const handleOpenTask = (e: Event) => {
+      const detail = (e as CustomEvent<{ taskId?: string }>).detail;
+      if (detail?.taskId) {
+        setActiveTaskId(detail.taskId);
+      }
+    };
+    window.addEventListener('pulsegrid:open-task', handleOpenTask);
+    return () => window.removeEventListener('pulsegrid:open-task', handleOpenTask);
+  }, [projectId]);
+
   const availableUsersToAdd = useMemo(() => {
     if (!project) return [];
     const memberIds = new Set(project.members.map((m) => m.userId));

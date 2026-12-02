@@ -169,9 +169,10 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
     user.role === 'MANAGER'
       ? (alerts?.teamAlerts ?? []).filter((a) => !a.assignedToCurrentUser)
       : [];
-  const badgeCount = myAlerts.length + otherTeamAlerts.length;
+  const unreadMentions = alerts?.mentions ?? [];
+  const badgeCount = myAlerts.length + otherTeamAlerts.length + unreadMentions.length;
 
-  const hasPersonalAlerts = myAlerts.length > 0;
+  const hasPersonalAlerts = myAlerts.length > 0 || unreadMentions.length > 0;
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex overflow-x-hidden">
