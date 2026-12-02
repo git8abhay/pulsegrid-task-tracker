@@ -2,7 +2,7 @@
 
 ## Table-by-Table Breakdown
 
-PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relational tables mapped under `com.pulsegrid.domain.entity`.
+PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across **10 relational tables** mapped under `com.pulsegrid.domain.entity`.
 
 ### 1. `users`
 | Column | Type | Nullable | Constraints / Indexes |
@@ -71,10 +71,10 @@ PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relat
 | `task_id` | `UUID` | No | `FOREIGN KEY -> tasks(id)`, `idx_task_activity_task_created (task_id, created_at)` |
 | `actor_id` | `UUID` | No | `FOREIGN KEY -> users(id)` |
 | `event_type` | `VARCHAR(32)` | No | `CREATED`, `STATUS_CHANGED`, `FIELD_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `BLOCKER_ADDED`, `BLOCKER_REMOVED`, `COMMENT` |
-| `field_name` | `VARCHAR(64)` | Yes | Populated on `FIELD_CHANGED`, `STATUS_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `BLOCKER_ADDED`, `BLOCKER_REMOVED` |
+| `field_name` | `VARCHAR(64)` | Yes | Populated on `FIELD_CHANGED`, `STATUS_CHANGED`, `ASSIGNED`, `UNASSIGNED`, `BLOCKER_ADDED`, `BLOCKER_REMOVED`, or `"time_entry"` |
 | `old_value` | `TEXT` | Yes | Previous serialized value |
 | `new_value` | `TEXT` | Yes | Updated serialized value |
-| `comment_text` | `TEXT` | Yes | Populated on `COMMENT` |
+| `comment_text` | `TEXT` | Yes | Populated on `COMMENT` (including `"{userName} logged {hours}h"` time-entry audit entries) |
 | `created_at` | `TIMESTAMPTZ` | No | `updatable = false` |
 
 ### 8. `alert_dismissals`
@@ -87,6 +87,27 @@ PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relat
 | `dismissed_at` | `TIMESTAMPTZ` | No | Timestamp of dismissal |
 | — | — | — | `UNIQUE (task_id, user_id)` (`uk_alert_dismissal_task_user`) |
 
+### 9. `task_comment_mentions`
+| Column | Type | Nullable | Constraints / Indexes |
+|---|---|---|---|
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `comment_id` | `UUID` | No | `FOREIGN KEY -> task_activity_logs(id)` (`updatable = false`) |
+| `task_id` | `UUID` | No | `FOREIGN KEY -> tasks(id)`, `idx_comment_mentions_task` |
+| `mentioned_user_id` | `UUID` | No | `FOREIGN KEY -> users(id)`, `idx_comment_mentions_user_dismissed (mentioned_user_id, dismissed)` |
+| `dismissed` | `BOOLEAN` | No | Default `false` |
+| `created_at` | `TIMESTAMPTZ` | No | `updatable = false` |
+| — | — | — | `UNIQUE (comment_id, mentioned_user_id)` (`uk_comment_mention_user`) |
+
+### 10. `task_time_entries`
+| Column | Type | Nullable | Constraints / Indexes |
+|---|---|---|---|
+| `id` | `UUID` | No | `PRIMARY KEY` |
+| `task_id` | `UUID` | No | `FOREIGN KEY -> tasks(id)`, `idx_task_time_entries_task_logged (task_id, logged_at)` |
+| `user_id` | `UUID` | No | `FOREIGN KEY -> users(id)` (`updatable = false`) |
+| `hours` | `NUMERIC(5,2)` | No | Validated `> 0` and `<= 24` |
+| `note` | `TEXT` | Yes | Optional work description |
+| `logged_at` | `TIMESTAMPTZ` | No | `updatable = false` |
+
 ---
 
 ## Relationships (1:N vs M:N)
@@ -97,6 +118,8 @@ PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relat
   - `tasks` (1) → `task_activity_logs` (N) via `task_activity_logs.task_id`
   - `users` (1) → `task_activity_logs` (N) via `task_activity_logs.actor_id`
   - `tasks` (1) → `alert_dismissals` (N) and `users` (1) → `alert_dismissals` (N)
+  - `task_activity_logs` (1) → `task_comment_mentions` (N), `tasks` (1) → `task_comment_mentions` (N), and `users` (1) → `task_comment_mentions` (N)
+  - `tasks` (1) → `task_time_entries` (N) and `users` (1) → `task_time_entries` (N)
 - **Many-to-Many (M:N) via explicit join entities:**
   - `projects` ↔ `users` through `project_members` (`ProjectMember`) — stores `joined_at` and enables fast `EXISTS` membership checks.
   - `tasks` ↔ `users` through `task_assignees` (`TaskAssignee`) — stores `assigned_at` and enables direct cascading deletes when a member leaves a project.
@@ -107,14 +130,14 @@ PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relat
 ## Database vs Application-Level Constraints
 
 - **Enforced in the database:**
-  - Foreign keys (`owner_id`, `project_id`, `task_id`, `user_id`, `blocking_task_id`, `actor_id`).
-  - Uniqueness invariants: `users.email`, `projects.project_key`, `tasks.task_key`, composite PKs on join tables, and `uk_alert_dismissal_task_user (task_id, user_id)`.
-  - `NOT NULL` invariants on identity, status, priority, and timestamps.
-  - Indexes: `idx_users_email`, `idx_projects_key`, `idx_projects_archived`, `idx_tasks_project_status`, `idx_tasks_due_date`, `idx_tasks_updated_at`, `idx_task_activity_task_created`.
+  - Foreign keys (`owner_id`, `project_id`, `task_id`, `user_id`, `blocking_task_id`, `actor_id`, `comment_id`, `mentioned_user_id`).
+  - Uniqueness invariants: `users.email`, `projects.project_key`, `tasks.task_key`, composite PKs on join tables, `uk_alert_dismissal_task_user (task_id, user_id)`, and `uk_comment_mention_user (comment_id, mentioned_user_id)`.
+  - `NOT NULL` invariants on identity, status, priority, hours, and timestamps.
+  - Indexes: `idx_users_email`, `idx_projects_key`, `idx_projects_archived`, `idx_tasks_project_status`, `idx_tasks_due_date`, `idx_tasks_updated_at`, `idx_task_activity_task_created`, `idx_comment_mentions_user_dismissed`, `idx_comment_mentions_task`, `idx_task_time_entries_task_logged`.
 - **Enforced in application code (`@Service` / `TaskStateMachine` / `@PreAuthorize`):**
-  - **RBAC & project visibility:** `ProjectGuard` and `@PreAuthorize("hasRole('MANAGER')")` restrict manager-only operations and isolate member access to assigned projects.
+  - **RBAC & project visibility:** `ProjectGuard` and `@PreAuthorize("hasRole('MANAGER')")` restrict manager-only operations and isolate member access to assigned projects (including time-entry endpoints and mention dismissal ownership).
   - **Task lifecycle & blocker rules:** `TaskStateMachine` enforces legal status transitions, `previousStatusBeforeBlock` restoration, and multi-row blocker completion verification before `DONE`.
-  - **Cross-table invariants:** `TaskService` and `BulkTaskItemProcessor` ensure assignees belong to `project_members`; `ProjectService.removeMember` cascades unassignments and writes `UNASSIGNED` logs; `TaskDependencyService` prevents self-blocking, cross-project dependencies, and cycles via DFS.
+  - **Cross-table invariants:** `TaskService` and `BulkTaskItemProcessor` ensure assignees belong to `project_members`; `ProjectService.removeMember` cascades unassignments and writes `UNASSIGNED` logs; `TaskDependencyService` prevents self-blocking, cross-project dependencies, and cycles via DFS; `CommentMentionParser` matches `@Full Name` / `@FirstName` / `@email` exclusively against active members of the task's project and excludes the author.
   - **Append-only audit log:** `TaskActivityLog` is `@Immutable` with `updatable = false` columns, and `TaskActivityLogRepository` extends `Repository<TaskActivityLog, UUID>` exposing only `save(...)` and `findByTaskIdOrderByCreatedAtAsc(...)` (verified by `TaskActivityLogRepositoryTest`).
 
 ---
@@ -131,5 +154,5 @@ PulseGrid uses PostgreSQL with Hibernate/JPA (`ddl-auto: update`) across 8 relat
 
 1. **Offset pagination + `ILIKE` text search on `tasks`:** At 100x volume (millions of tasks), `LOWER(title) LIKE '%term%'` and `LOWER(description) LIKE '%term%'` cause sequential scans and deep `OFFSET` queries degrade linearly. *Mitigation:* PostgreSQL `pg_trgm` GIN indexes or `tsvector` full-text search + keyset/cursor pagination.
 2. **Pessimistic lock contention on `projects.task_sequence`:** Serializing task creation per project via `SELECT ... FOR UPDATE` on `projects` becomes a bottleneck under bursty concurrent inserts in a single project. *Mitigation:* Per-project PostgreSQL `SEQUENCE` objects or batched ID allocation.
-3. **Unbounded `task_activity_logs` growth:** Long-lived tasks accumulate thousands of immutable rows, slowing `findByTaskIdOrderByCreatedAtAsc`. *Mitigation:* Paginate the `/timeline` endpoint and range-partition `task_activity_logs` by `created_at`.
+3. **Unbounded `task_activity_logs` & `task_time_entries` growth:** Long-lived tasks accumulate thousands of rows, slowing `findByTaskIdOrderByCreatedAtAsc` and `SUM(hours)` aggregations. *Mitigation:* Paginate `/timeline` and `/time-entries`, range-partition `task_activity_logs` by `created_at`, or maintain indexed rollup columns when write volume warrants.
 4. **Live dashboard & overdue aggregations:** Real-time `GROUP BY` status/assignee counts and 8-week completion queries across millions of `tasks` and `task_assignees` rows will contend on I/O. *Mitigation:* Partial/covering indexes (`WHERE completed_at IS NOT NULL`, `(due_date, status)`), materialized views, or short-TTL caching.

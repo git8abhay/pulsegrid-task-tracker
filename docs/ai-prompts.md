@@ -91,3 +91,23 @@ Perform a final production audit (`User.passwordHash` `@JsonIgnore`, `SecurityCo
 ### Manual Fixes & Audits
 - Verified via `RoleAndWorkflowIntegrationTest` (`mvn test`) that `MEMBER` requests attempting to alter `dueDate` or `assigneeIds` receive `403 Forbidden` (`"Only managers can assign tasks or modify due dates"`), while `MANAGER` portfolio actions succeed without `ProjectMember` rows.
 - Verified `npm run build` (`tsc && vite build`) in `/frontend` completes with zero TypeScript or bundle errors after all UI refinements.
+
+---
+
+## Phase 6: Team Roster Migration, `@`-Mentions, Time Tracking, Kanban Board, Saved Views & Keyboard Navigation
+
+### Prompts Used
+1. **Team Roster & Stale-Demo Safety (`951b79e`, `feat(auth)`):**
+   - Replaced the seeded demo roster with Manager `Abhay Chauhan` (`abhay@pulsegrid.io`) and 5 project-scoped members (`Yash Gupta`, `Aditi Yadav`, `Aaditya Upadhyay`, `Vishu Srivastava`, `Snehil Saxena`), added `resetDemoDataset()` to `DataSeeder` so existing Render/Supabase databases holding obsolete demo rows reset cleanly in FK-safe order (`DataSeederIntegrationTest`), and updated `LoginPage` 1-click demo presets.
+2. **Backend `@`-Mentions, Per-Task Time Tracking & Multi-Hop Cycle Test (`112fa3e`, `fb72db5`, `07c81c6`):**
+   - Added `TaskCommentMention`, `CommentMentionParser`, mention fields on `TaskActivityLogDto` and `GET /api/alerts`, plus `GET /api/alerts/mentions` and `POST /api/alerts/mentions/{mentionId}/dismiss`.
+   - Added `TaskTimeEntry`, `GET/POST /api/tasks/{taskId}/time-entries` guarded by `@projectGuard.canAccessTask`, `totalLoggedHours` on `TaskDto`, and immutable `"{userName} logged {hours}h"` audit entries.
+   - Verified multi-hop DFS cycle detection (`A -> B -> C -> A`) in `RoleAndWorkflowIntegrationTest`.
+3. **Frontend Kanban Board, Saved Filter Views, Keyboard Navigation, `@`-Mentions & Time Tracking (`4ba16aa`, `517837e`, `b623fa9`):**
+   - Added `KanbanBoard` with List/Board toggle on `ProjectDetailPage` and `AllTasksPage` and optimistic drag-and-drop with immediate rollback + error banner on backend rejection.
+   - Added user-scoped `localStorage` Saved Filter Views + 2 built-in smart presets (`"My Overdue"`, `"High Priority Open"`) on `AllTasksPage`, and global keyboard shortcuts (`/`, `g d`/`g p`/`g t`, `Escape`, `?` shortcuts modal) in `AppShell`.
+   - Added `@`-mentions autocomplete, amber mention pills, unread mention cards in `AlertsDrawer` (with click-to-open-task and Dismiss), and Time Tracking form + history in `TaskDetailDrawer`.
+
+### Manual Fixes & Audits
+- Verified all 56 backend unit and integration tests pass via `mvn test` (`DataSeederIntegrationTest`, `RoleAndWorkflowIntegrationTest`, `CommentMentionParserTest`, etc.), and `npm run build` (`tsc && vite build`) succeeds with zero errors.
+- Confirmed `TaskActivityLogger.logTimeLogged` emits `ActivityEventType.COMMENT` so existing PostgreSQL `task_activity_logs_event_type_check` constraints remain 100% compatible under `ddl-auto: update`.
