@@ -321,6 +321,7 @@ export interface CreateUserPayload {
   email: string;
   password: string;
   role: Role;
+  projectIds?: string[];
 }
 
 export interface CreateUserResponse {
@@ -330,4 +331,11 @@ export interface CreateUserResponse {
   role: Role;
   emailSent: boolean;
   message: string;
+  assignedProjectKeys?: string[];
+}
+
+export interface UpdateUserPayload {
+  name: string;
+  role: Role;
+  projectIds: string[];
 }
