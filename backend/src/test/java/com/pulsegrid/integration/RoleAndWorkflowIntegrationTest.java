@@ -816,6 +816,92 @@ class RoleAndWorkflowIntegrationTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void managerCanProvisionUsersDuplicateReturns409AndMemberReceives403() throws Exception {
+        String managerToken = login("abhay@pulsegrid.io", "Manager@123");
+        String memberToken = login("yash@pulsegrid.io", "Member@123");
+
+        // Member is forbidden from provisioning users or reading manager team overview
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", bearer(memberToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Unauthorized User",
+                                  "email": "unauth@pulsegrid.io",
+                                  "password": "Password@123",
+                                  "role": "MEMBER"
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/users/team")
+                        .header("Authorization", bearer(memberToken)))
+                .andExpect(status().isForbidden());
+
+        // Short password is rejected with 400 Bad Request
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Short Pass",
+                                  "email": "short@pulsegrid.io",
+                                  "password": "123",
+                                  "role": "MEMBER"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Manager provisions a new member (returns 201 Created; SMTP unconfigured in test profile -> emailSent=false)
+        MvcResult createdUserRes = mockMvc.perform(post("/api/users")
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Ria Sharma",
+                                  "email": "Ria@PulseGrid.io",
+                                  "password": "Pulse@7391",
+                                  "role": "MEMBER"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Ria Sharma"))
+                .andExpect(jsonPath("$.email").value("ria@pulsegrid.io"))
+                .andExpect(jsonPath("$.role").value("MEMBER"))
+                .andExpect(jsonPath("$.emailSent").value(false))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andReturn();
+
+        UUID createdUserId = UUID.fromString(readJson(createdUserRes).get("id").asText());
+
+        // Newly provisioned user can sign in immediately
+        login("ria@pulsegrid.io", "Pulse@7391");
+
+        // Duplicate email (case-insensitive) returns 409 Conflict
+        mockMvc.perform(post("/api/users")
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Ria Duplicate",
+                                  "email": "ria@pulsegrid.io",
+                                  "password": "Pulse@7391",
+                                  "role": "MEMBER"
+                                }
+                                """))
+                .andExpect(status().isConflict());
+
+        // Manager can fetch /api/users/team overview
+        mockMvc.perform(get("/api/users/team")
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7));
+
+        // Clean up created user so other tests see the exact 6 seeded accounts
+        userRepository.deleteById(createdUserId);
+    }
+
     private String login(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
