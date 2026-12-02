@@ -4,10 +4,12 @@ import com.pulsegrid.domain.entity.Task;
 import com.pulsegrid.domain.entity.TaskActivityLog;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.ActivityEventType;
+import com.pulsegrid.dto.task.TaskTimeEntryDto;
 import com.pulsegrid.repository.TaskActivityLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
@@ -47,6 +49,12 @@ public class TaskActivityLogger {
 
     public TaskActivityLog logComment(Task task, User actor, String commentText) {
         return saveEntry(task, actor, ActivityEventType.COMMENT, null, null, null, commentText);
+    }
+
+    public TaskActivityLog logTimeLogged(Task task, User actor, BigDecimal hours) {
+        String formattedHours = TaskTimeEntryDto.normalizeHours(hours).toPlainString();
+        String message = actor.getFullName() + " logged " + formattedHours + "h";
+        return saveEntry(task, actor, ActivityEventType.COMMENT, "time_entry", null, formattedHours, message);
     }
 
     private TaskActivityLog saveEntry(

@@ -7,15 +7,20 @@ import com.pulsegrid.domain.entity.TaskAssignee;
 import com.pulsegrid.domain.entity.TaskAssigneeId;
 import com.pulsegrid.domain.entity.TaskCommentMention;
 import com.pulsegrid.domain.entity.TaskDependency;
+import com.pulsegrid.domain.entity.TaskTimeEntry;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.ActivityEventType;
 import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.domain.enums.TaskStatus;
 import com.pulsegrid.domain.service.TaskStateMachine;
 import com.pulsegrid.dto.task.CreateTaskRequest;
+import com.pulsegrid.dto.task.CreateTimeEntryResponse;
+import com.pulsegrid.dto.task.LogTimeEntryRequest;
 import com.pulsegrid.dto.task.TaskActivityLogDto;
 import com.pulsegrid.dto.task.TaskCommentMentionDto;
 import com.pulsegrid.dto.task.TaskDto;
+import com.pulsegrid.dto.task.TaskTimeEntriesResponse;
+import com.pulsegrid.dto.task.TaskTimeEntryDto;
 import com.pulsegrid.dto.task.UpdateTaskRequest;
 import com.pulsegrid.exception.DomainRuleException;
 import com.pulsegrid.exception.ResourceNotFoundException;
@@ -27,6 +32,7 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
+import com.pulsegrid.repository.TaskTimeEntryRepository;
 import com.pulsegrid.repository.UserRepository;
 import com.pulsegrid.security.UserPrincipal;
 import jakarta.persistence.EntityManager;
@@ -35,6 +41,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -61,6 +69,7 @@ public class TaskService {
     private final TaskDependencyRepository taskDependencyRepository;
     private final TaskActivityLogRepository taskActivityLogRepository;
     private final TaskCommentMentionRepository taskCommentMentionRepository;
+    private final TaskTimeEntryRepository taskTimeEntryRepository;
     private final AlertDismissalRepository alertDismissalRepository;
     private final UserRepository userRepository;
     private final TaskStateMachine taskStateMachine;
@@ -185,6 +194,7 @@ public class TaskService {
         taskAssigneeRepository.deleteByIdTaskId(taskId);
         alertDismissalRepository.deleteByTaskId(taskId);
         taskCommentMentionRepository.deleteByTaskId(taskId);
+        taskTimeEntryRepository.deleteByTaskId(taskId);
         entityManager.createQuery("delete from TaskActivityLog l where l.task.id = :taskId")
                 .setParameter("taskId", taskId)
                 .executeUpdate();
@@ -242,6 +252,41 @@ public class TaskService {
         }
 
         return TaskActivityLogDto.from(entry, mentionDtos);
+    }
+
+    @Transactional(readOnly = true)
+    public TaskTimeEntriesResponse getTimeEntries(UUID taskId) {
+        findTaskOrThrow(taskId);
+        List<TaskTimeEntryDto> entries = taskTimeEntryRepository.findByTaskIdWithUserOrderByLoggedAtAsc(taskId)
+                .stream()
+                .map(TaskTimeEntryDto::from)
+                .toList();
+        BigDecimal totalHours = TaskTimeEntryDto.normalizeHours(taskTimeEntryRepository.sumHoursByTaskId(taskId));
+        return new TaskTimeEntriesResponse(entries, totalHours);
+    }
+
+    @Transactional
+    public CreateTimeEntryResponse logTimeEntry(UUID taskId, LogTimeEntryRequest request, UUID actorId) {
+        Task task = findTaskOrThrow(taskId);
+        User actor = resolveAuthenticatedActor(actorId);
+        if (request.hours() == null
+                || request.hours().compareTo(BigDecimal.ZERO) <= 0
+                || request.hours().compareTo(BigDecimal.valueOf(24)) > 0) {
+            throw new DomainRuleException("Hours must be greater than 0 and at most 24.");
+        }
+
+        BigDecimal scaledHours = request.hours().setScale(2, RoundingMode.HALF_UP);
+        TaskTimeEntry saved = taskTimeEntryRepository.save(TaskTimeEntry.builder()
+                .task(task)
+                .user(actor)
+                .hours(scaledHours)
+                .note(trimToNull(request.note()))
+                .build());
+
+        activityLogger.logTimeLogged(task, actor, scaledHours);
+
+        BigDecimal totalHours = TaskTimeEntryDto.normalizeHours(taskTimeEntryRepository.sumHoursByTaskId(taskId));
+        return new CreateTimeEntryResponse(TaskTimeEntryDto.from(saved), totalHours);
     }
 
     private void syncAssignees(

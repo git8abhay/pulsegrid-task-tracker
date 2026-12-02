@@ -11,6 +11,7 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
+import com.pulsegrid.repository.TaskTimeEntryRepository;
 import com.pulsegrid.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -53,6 +54,8 @@ class DataSeederTest {
     private TaskActivityLogRepository taskActivityLogRepository;
     @Mock
     private TaskCommentMentionRepository taskCommentMentionRepository;
+    @Mock
+    private TaskTimeEntryRepository taskTimeEntryRepository;
     @Mock
     private AlertDismissalRepository alertDismissalRepository;
     @Mock
@@ -107,6 +110,7 @@ class DataSeederTest {
 
         verify(alertDismissalRepository).deleteAllInBatch();
         verify(taskCommentMentionRepository).deleteAllInBatch();
+        verify(taskTimeEntryRepository).deleteAllInBatch();
         verify(deleteLogsQuery).executeUpdate();
         verify(taskDependencyRepository).deleteAllInBatch();
         verify(taskAssigneeRepository).deleteAllInBatch();

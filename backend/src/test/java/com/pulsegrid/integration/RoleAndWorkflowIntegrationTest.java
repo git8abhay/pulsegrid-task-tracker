@@ -677,6 +677,108 @@ class RoleAndWorkflowIntegrationTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void timeTrackingLogsHoursUpdatesTaskTotalAppendsAuditEntryAndEnforcesRbac() throws Exception {
+        String managerToken = login("abhay@pulsegrid.io", "Manager@123");
+        String yashToken = login("yash@pulsegrid.io", "Member@123");
+
+        Project finCore = projectRepository.findByProjectKeyIgnoreCase("FIN-CORE").orElseThrow();
+        Task zepTask = taskRepository.findByTaskKeyIgnoreCase("ZEP-LOG-4").orElseThrow();
+        UUID taskId = createTaskAs(managerToken, finCore.getId(), "Time tracking verification");
+
+        // Task initially exposes totalLoggedHours = 0
+        mockMvc.perform(get("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalLoggedHours").value(0));
+
+        // Project boundary RBAC blocks non-member from reading or logging time on ZEP-LOG task
+        mockMvc.perform(get("/api/tasks/{taskId}/time-entries", zepTask.getId())
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", zepTask.getId())
+                        .header("Authorization", bearer(yashToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 1.0, "note": "Unauthorized attempt"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        // Validation rejects hours <= 0 or > 24
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", taskId)
+                        .header("Authorization", bearer(yashToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 0, "note": "Invalid zero"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", taskId)
+                        .header("Authorization", bearer(yashToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 24.5, "note": "Exceeds max"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Yash logs 1.5h, then Abhay logs 2h
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", taskId)
+                        .header("Authorization", bearer(yashToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 1.5, "note": "Schema review"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.entry.userName").value("Yash Gupta"))
+                .andExpect(jsonPath("$.entry.hours").value(1.5))
+                .andExpect(jsonPath("$.entry.note").value("Schema review"))
+                .andExpect(jsonPath("$.totalHours").value(1.5));
+
+        mockMvc.perform(post("/api/tasks/{taskId}/time-entries", taskId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"hours": 2}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.entry.userName").value("Abhay Chauhan"))
+                .andExpect(jsonPath("$.entry.hours").value(2))
+                .andExpect(jsonPath("$.totalHours").value(3.5));
+
+        // Chronological time entries and aggregate totalHours
+        mockMvc.perform(get("/api/tasks/{taskId}/time-entries", taskId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries.length()").value(2))
+                .andExpect(jsonPath("$.entries[0].userName").value("Yash Gupta"))
+                .andExpect(jsonPath("$.entries[1].userName").value("Abhay Chauhan"))
+                .andExpect(jsonPath("$.totalHours").value(3.5));
+
+        // Task detail and project task list reflect totalLoggedHours = 3.5
+        mockMvc.perform(get("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalLoggedHours").value(3.5));
+
+        mockMvc.perform(get("/api/projects/{projectId}/tasks", finCore.getId())
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].totalLoggedHours".formatted(taskId)).value(3.5));
+
+        // Immutable audit log captures "{userName} logged {hours}h"
+        MvcResult timelineResult = mockMvc.perform(get("/api/tasks/{taskId}/timeline", taskId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(timelineResult.getResponse().getContentAsString())
+                .contains("Yash Gupta logged 1.5h", "Abhay Chauhan logged 2h");
+
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+    }
+
     private String login(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

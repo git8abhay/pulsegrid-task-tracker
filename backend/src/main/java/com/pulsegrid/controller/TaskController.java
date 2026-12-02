@@ -7,9 +7,12 @@ import com.pulsegrid.dto.task.BulkTaskRequest;
 import com.pulsegrid.dto.task.BulkTaskResponse;
 import com.pulsegrid.dto.task.CreateCommentRequest;
 import com.pulsegrid.dto.task.CreateTaskRequest;
+import com.pulsegrid.dto.task.CreateTimeEntryResponse;
+import com.pulsegrid.dto.task.LogTimeEntryRequest;
 import com.pulsegrid.dto.task.TaskActivityLogDto;
 import com.pulsegrid.dto.task.TaskDto;
 import com.pulsegrid.dto.task.TaskFilterCriteria;
+import com.pulsegrid.dto.task.TaskTimeEntriesResponse;
 import com.pulsegrid.dto.task.UpdateTaskRequest;
 import com.pulsegrid.security.UserPrincipal;
 import com.pulsegrid.service.BulkTaskService;
@@ -160,5 +163,22 @@ public class TaskController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(taskService.addComment(taskId, request.commentText(), principal.getId()));
+    }
+
+    @GetMapping("/tasks/{taskId}/time-entries")
+    @PreAuthorize("@projectGuard.canAccessTask(#taskId, authentication)")
+    public ResponseEntity<TaskTimeEntriesResponse> getTimeEntries(@PathVariable UUID taskId) {
+        return ResponseEntity.ok(taskService.getTimeEntries(taskId));
+    }
+
+    @PostMapping("/tasks/{taskId}/time-entries")
+    @PreAuthorize("@projectGuard.canAccessTask(#taskId, authentication)")
+    public ResponseEntity<CreateTimeEntryResponse> logTimeEntry(
+            @PathVariable UUID taskId,
+            @Valid @RequestBody LogTimeEntryRequest request,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(taskService.logTimeEntry(taskId, request, principal.getId()));
     }
 }

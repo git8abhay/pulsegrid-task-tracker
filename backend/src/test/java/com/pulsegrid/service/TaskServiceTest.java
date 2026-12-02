@@ -23,6 +23,7 @@ import com.pulsegrid.repository.TaskAssigneeRepository;
 import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
+import com.pulsegrid.repository.TaskTimeEntryRepository;
 import com.pulsegrid.repository.UserRepository;
 import com.pulsegrid.security.UserPrincipal;
 import jakarta.persistence.EntityManager;
@@ -65,6 +66,8 @@ class TaskServiceTest {
     private TaskActivityLogRepository taskActivityLogRepository;
     @Mock
     private TaskCommentMentionRepository taskCommentMentionRepository;
+    @Mock
+    private TaskTimeEntryRepository taskTimeEntryRepository;
     @Mock
     private AlertDismissalRepository alertDismissalRepository;
     @Mock
