@@ -25,7 +25,7 @@
 
 ## Architecture Design Note (Why Self-Signup Is Excluded)
 
-PulseGrid models an internal B2B agency delivery workspace with strict RBAC boundaries (`MANAGER` portfolio control vs. project-scoped `MEMBER` isolation). Unauthenticated public self-registration (`POST /api/auth/register`) was **intentionally omitted** to prevent privilege escalation (`MANAGER` self-assignment) and orphaned zero-project accounts that would leak or break project-membership guarantees. In production, user provisioning is designed to plug cleanly into a `MANAGER`-only `POST /api/users` administration endpoint or a signed invite-token onboarding flow.
+PulseGrid models an internal B2B agency delivery workspace with strict RBAC boundaries (`MANAGER` portfolio control vs. project-scoped `MEMBER` isolation). Unauthenticated public self-registration (`POST /api/auth/register`) was **intentionally omitted** to prevent privilege escalation (`MANAGER` self-assignment) and orphaned zero-project accounts that would leak or break project-membership guarantees. Instead, user onboarding is handled through **Manager-only provisioning** (`POST /api/users` and the dedicated `/team` sidebar workspace), which creates the account with BCrypt-hashed credentials and optionally delivers an HTML welcome email via `spring-boot-starter-mail` (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `APP_FRONTEND_URL`)—with a graceful manual credential-copy fallback whenever SMTP credentials are not configured.
 
 ## Stack
 
@@ -59,6 +59,7 @@ PulseGrid models an internal B2B agency delivery workspace with strict RBAC boun
 - **Keyboard-Driven Navigation:** Global shortcuts across the workspace (`/` to focus search, `g d` / `g p` / `g t` to navigate, `Escape` to dismiss drawers/modals, and `?` or navbar keyboard button to toggle the Keyboard Shortcuts modal).
 - **`@`-Mentions in Comments:** Project-member `@Full Name` / `@FirstName` / `@email` parsing on `POST /api/tasks/{taskId}/comments` (`TaskCommentMention`), `@`-autocomplete dropdown and amber mention pills in `TaskDetailDrawer`, and unread mention alerts with click-to-open-task and Dismiss in `AlertsDrawer`.
 - **Per-Task Time Tracking:** `TaskTimeEntry` entity, `GET/POST /api/tasks/{taskId}/time-entries` guarded by `ProjectGuard`, `totalLoggedHours` on `TaskDto` & Kanban cards, immutable `"{userName} logged {hours}h"` audit log entries, and inline Time Tracking log/list UI in `TaskDetailDrawer`.
+- **Manager-Driven Team Onboarding & Welcome Email:** Manager-only `/team` sidebar directory (`GET /api/users/team`, `POST /api/users`) with an **Add Member** modal, temporary password generator, HTML welcome email delivery (`WelcomeEmailService` via `spring-boot-starter-mail`), and automatic manual credential-copy fallback when SMTP env vars are unset.
 
 ## How much time did you actually spend?
 
@@ -75,7 +76,7 @@ Approximately **14.5 hours** across 6 structured sessions:
 1. **Flyway database migrations:** Replace `ddl-auto: update` with versioned SQL migrations (`V1__init.sql`, etc.) and `ddl-auto: validate` in production.
 2. **PostgreSQL Testcontainers integration tests:** Add end-to-end `@SpringBootTest` + Testcontainers specs exercising `BulkTaskService` `REQUIRES_NEW` rollbacks and `TaskSpecifications` queries against real PostgreSQL.
 3. **Timeline pagination & `pg_trgm` indexes:** Add cursor/page parameters to `GET /api/tasks/{taskId}/timeline` and trigram GIN indexes on `tasks(title, description)`.
-4. **Manager User Provisioning (`POST /api/users`) & Invite Flow:** Add manager-only staff onboarding endpoints and invite tokens while keeping self-signup disabled.
+4. **Invite-token / password-reset flow:** Extend `POST /api/users` with time-bound email reset links so newly onboarded members can set their own password on first login.
 
 ## What are you least happy with in this codebase, and why?
 

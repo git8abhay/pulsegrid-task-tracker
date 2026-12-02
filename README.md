@@ -185,3 +185,16 @@ We're telling you this now because it should change how carefully you document a
 The 10 goals stated in this brief are the cutoff. Meet all 10, solidly, and you have a complete submission.
 
 Stretch ideas are optional. They exist for candidates who finish the 10 with time left and want to keep building — they are never required, and they do not make up for a goal you didn't hit. Doing 8 goals well beats doing 10 goals badly. If time is short, finish fewer goals properly rather than leaving all ten half-done.
+
+---
+
+## Manager-Driven Member Onboarding & Welcome Email Setup
+
+- **Manager-only Team Directory (`/team`):** Visible in the sidebar exclusively for `MANAGER` accounts (`TeamPage`), listing workspace members, roles, assigned projects, and active task counts (`GET /api/users/team`), with an **Add Member** onboarding modal (`POST /api/users`).
+- **Role-gated API (`POST /api/users`):** Enforces `@PreAuthorize("hasRole('MANAGER')")`, validates unique email (`409 Conflict`), hashes passwords with BCrypt, and delegates welcome email delivery to `WelcomeEmailService` (`spring-boot-starter-mail`).
+- **Optional SMTP Environment Variables:**
+  - `MAIL_HOST` (default `smtp.gmail.com`)
+  - `MAIL_PORT` (default `587`)
+  - `MAIL_USERNAME` (blank by default; when unset, user creation succeeds with `emailSent: false` and the UI shows a **Copy Credentials** fallback card)
+  - `MAIL_PASSWORD` (SMTP password / app password)
+  - `APP_FRONTEND_URL` (default `https://frontend-gilt-tau-59.vercel.app`, used for the login link in the HTML welcome email)

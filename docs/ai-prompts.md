@@ -111,3 +111,17 @@ Perform a final production audit (`User.passwordHash` `@JsonIgnore`, `SecurityCo
 ### Manual Fixes & Audits
 - Verified all 56 backend unit and integration tests pass via `mvn test` (`DataSeederIntegrationTest`, `RoleAndWorkflowIntegrationTest`, `CommentMentionParserTest`, etc.), and `npm run build` (`tsc && vite build`) succeeds with zero errors.
 - Confirmed `TaskActivityLogger.logTimeLogged` emits `ActivityEventType.COMMENT` so existing PostgreSQL `task_activity_logs_event_type_check` constraints remain 100% compatible under `ddl-auto: update`.
+
+---
+
+## Phase 7: Manager-Driven Member Onboarding & HTML Welcome Email
+
+### Prompts Used
+1. **Backend Provisioning & Mail (`7289720`):**
+   - Added `spring-boot-starter-mail` and optional `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD`/`APP_FRONTEND_URL` settings in `application.yml`.
+   - Built `WelcomeEmailService` with an HTML credentials email and graceful `emailSent: false` fallback when SMTP is unconfigured or unreachable, plus `@PreAuthorize("hasRole('MANAGER')")` `POST /api/users` (`409` duplicate email, `403` member, `201` created) and `GET /api/users/team`.
+2. **Frontend `/team` Directory & Add Member Modal (`abb6d2d`):**
+   - Added a Manager-only **Team** sidebar route (`/team`, `TeamPage`) displaying member roles, assigned projects, and active task counts, plus an **Add Member** modal with password generator, Show/Hide toggle, email-sent confirmation, and **Copy Credentials** fallback.
+
+### Manual Fixes & Audits
+- Verified `WelcomeEmailServiceTest` (blank SMTP, configured SMTP HTML body, transient failure handling) and `RoleAndWorkflowIntegrationTest` (`60` backend tests passing via `mvn test`), and verified `npm run build` passes cleanly with zero TypeScript errors.
