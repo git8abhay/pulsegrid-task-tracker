@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Eye,
@@ -13,13 +13,29 @@ import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { extractApiErrorMessage } from '../lib/api';
 
+function readInviteEmailFromUrl(): string {
+  const value = new URLSearchParams(window.location.search).get('email');
+  return value ? value.trim() : '';
+}
+
 export function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => readInviteEmailFromUrl());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncFromQuery = () => {
+      const invited = readInviteEmailFromUrl();
+      if (invited) {
+        setEmail(invited);
+      }
+    };
+    window.addEventListener('popstate', syncFromQuery);
+    return () => window.removeEventListener('popstate', syncFromQuery);
+  }, []);
 
   const handleAutofill = (demoEmail: string, demoPassword: string) => {
     setEmail(demoEmail);

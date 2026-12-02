@@ -64,6 +64,7 @@ class WelcomeEmailServiceTest {
                 .andExpect(jsonPath("$.to[0]").value("ria@pulsegrid.io"))
                 .andExpect(jsonPath("$.subject").value("You've been added to PulseGrid — Workspace Login Credentials"))
                 .andExpect(jsonPath("$.html", containsString("Pulse@7391")))
+                .andExpect(jsonPath("$.html", containsString("https://frontend-gilt-tau-59.vercel.app/login?email=ria%40pulsegrid.io")))
                 .andRespond(withSuccess("{\"id\":\"email_123\"}", MediaType.APPLICATION_JSON));
 
         WelcomeEmailService.WelcomeEmailResult result =
@@ -150,8 +151,14 @@ class WelcomeEmailServiceTest {
         assertThat(result.message()).contains("ria@pulsegrid.io");
         verify(mailSender).send(any(MimeMessage.class));
 
-        String html = service.buildHtmlBody(newUser, "Pulse@7391", "Abhay Chauhan", service.buildLoginUrl());
-        assertThat(html).contains("Abhay Chauhan", "MEMBER", "https://frontend-gilt-tau-59.vercel.app/login", "ria@pulsegrid.io", "Pulse@7391");
+        String html = service.buildHtmlBody(newUser, "Pulse@7391", "Abhay Chauhan", service.buildLoginUrl(newUser.getEmail()));
+        assertThat(html).contains(
+                "Abhay Chauhan",
+                "MEMBER",
+                "https://frontend-gilt-tau-59.vercel.app/login?email=ria%40pulsegrid.io",
+                "ria@pulsegrid.io",
+                "Pulse@7391"
+        );
     }
 
     @Test

@@ -10,9 +10,19 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { TeamPage } from './pages/TeamPage';
 
+function getInviteEmailParam(): string | null {
+  const emailParam = new URLSearchParams(window.location.search).get('email');
+  const trimmed = emailParam?.trim();
+  return trimmed ? trimmed : null;
+}
+
 function AppRoutes() {
-  const { user, loading } = useAuth();
+  const { user, loading, clearSession } = useAuth();
   const { pathname, navigate } = useRouter();
+  const inviteEmail = pathname === '/login' ? getInviteEmailParam() : null;
+  const hasMismatchedInviteSession = Boolean(
+    user && inviteEmail && user.email.toLowerCase() !== inviteEmail.toLowerCase()
+  );
 
   useEffect(() => {
     if (loading) {
@@ -22,10 +32,18 @@ function AppRoutes() {
       navigate('/login', { replace: true });
       return;
     }
-    if (user && (pathname === '/' || pathname === '/login')) {
+    if (user && pathname === '/login') {
+      if (hasMismatchedInviteSession) {
+        clearSession();
+        return;
+      }
+      navigate('/dashboard', { replace: true });
+      return;
+    }
+    if (user && pathname === '/') {
       navigate('/dashboard', { replace: true });
     }
-  }, [user, loading, pathname, navigate]);
+  }, [user, loading, pathname, navigate, hasMismatchedInviteSession, clearSession]);
 
   if (loading) {
     return (
@@ -38,7 +56,7 @@ function AppRoutes() {
     );
   }
 
-  if (!user) {
+  if (!user || hasMismatchedInviteSession) {
     return <LoginPage />;
   }
 

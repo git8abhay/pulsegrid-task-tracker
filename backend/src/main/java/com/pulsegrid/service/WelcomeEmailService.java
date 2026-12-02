@@ -15,6 +15,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -49,7 +51,7 @@ public class WelcomeEmailService {
     private String frontendUrl;
 
     public WelcomeEmailResult sendWelcomeEmail(User newUser, String rawPassword, String invitedByName) {
-        String loginUrl = buildLoginUrl();
+        String loginUrl = buildLoginUrl(newUser.getEmail());
         String htmlBody = buildHtmlBody(newUser, rawPassword, invitedByName, loginUrl);
 
         if (!isBlank(resendApiKey)) {
@@ -135,11 +137,19 @@ public class WelcomeEmailService {
     }
 
     String buildLoginUrl() {
+        return buildLoginUrl(null);
+    }
+
+    String buildLoginUrl(String recipientEmail) {
         String base = frontendUrl == null ? "https://frontend-gilt-tau-59.vercel.app" : frontendUrl.trim();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }
-        return base + "/login";
+        if (recipientEmail == null || recipientEmail.isBlank()) {
+            return base + "/login";
+        }
+        String encodedEmail = URLEncoder.encode(recipientEmail.trim(), StandardCharsets.UTF_8);
+        return base + "/login?email=" + encodedEmail;
     }
 
     String buildHtmlBody(User newUser, String rawPassword, String invitedByName, String loginUrl) {
