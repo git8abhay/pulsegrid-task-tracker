@@ -12,6 +12,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.HtmlUtils;
 
 import java.util.List;
@@ -59,6 +60,14 @@ public class WelcomeEmailService {
                         true,
                         "Welcome email with login credentials sent to " + newUser.getEmail() + "."
                 );
+            } catch (RestClientResponseException ex) {
+                log.warn("Resend API failed ({}): {}", ex.getStatusCode().value(), ex.getResponseBodyAsString());
+                if (isBlank(mailUsername) || isBlank(mailPassword)) {
+                    return new WelcomeEmailResult(
+                            false,
+                            "User created, but HTTPS welcome email delivery failed. Please share credentials manually."
+                    );
+                }
             } catch (Exception ex) {
                 log.warn("Resend HTTPS email delivery failed for {}: {}", newUser.getEmail(), ex.getMessage());
                 if (isBlank(mailUsername) || isBlank(mailPassword)) {
@@ -111,7 +120,7 @@ public class WelcomeEmailService {
                 "html", htmlBody
         );
 
-        RestClient.create()
+        buildResendClient()
                 .post()
                 .uri(RESEND_EMAILS_URL)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + resendApiKey.trim())
@@ -119,6 +128,10 @@ public class WelcomeEmailService {
                 .body(payload)
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    protected RestClient buildResendClient() {
+        return RestClient.create();
     }
 
     String buildLoginUrl() {
