@@ -4,11 +4,14 @@ import com.pulsegrid.domain.entity.AlertDismissal;
 import com.pulsegrid.domain.entity.Project;
 import com.pulsegrid.domain.entity.Task;
 import com.pulsegrid.domain.entity.TaskAssignee;
+import com.pulsegrid.domain.entity.TaskCommentMention;
 import com.pulsegrid.domain.entity.User;
 import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.domain.enums.TaskStatus;
 import com.pulsegrid.dto.alert.AlertsResponse;
 import com.pulsegrid.dto.alert.DismissAlertResponse;
+import com.pulsegrid.dto.alert.DismissMentionResponse;
+import com.pulsegrid.dto.alert.MentionAlertDto;
 import com.pulsegrid.dto.alert.OverdueAlertDto;
 import com.pulsegrid.dto.auth.UserSummaryDto;
 import com.pulsegrid.exception.DomainRuleException;
@@ -16,10 +19,12 @@ import com.pulsegrid.exception.ResourceNotFoundException;
 import com.pulsegrid.repository.AlertDismissalRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
 import com.pulsegrid.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,10 +40,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Surfaces active overdue task alerts and persists due-date-bound dismissals so alerts
- * automatically resurface if an overdue task's due date is later changed.
+ * Surfaces active overdue task alerts, due-date-bound dismissals, and unread comment @-mentions.
  */
 @Service
 @RequiredArgsConstructor
@@ -48,6 +53,7 @@ public class AlertService {
     private final ProjectRepository projectRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final AlertDismissalRepository alertDismissalRepository;
+    private final TaskCommentMentionRepository taskCommentMentionRepository;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
@@ -58,14 +64,16 @@ public class AlertService {
                 ? projectRepository.findByArchivedFalseOrderByUpdatedAtDesc()
                 : projectRepository.findActiveProjectsByMemberId(principal.getId());
 
+        List<MentionAlertDto> mentions = loadUnreadMentions(principal, visibleProjects);
+
         if (visibleProjects.isEmpty()) {
-            return new AlertsResponse(List.of(), List.of(), 0, 0);
+            return new AlertsResponse(List.of(), List.of(), 0, 0, mentions, mentions.size());
         }
 
         List<UUID> projectIds = visibleProjects.stream().map(Project::getId).toList();
         List<Task> overdueTasks = taskRepository.findOverdueTasksInProjects(projectIds, today, TaskStatus.DONE);
         if (overdueTasks.isEmpty()) {
-            return new AlertsResponse(List.of(), List.of(), 0, 0);
+            return new AlertsResponse(List.of(), List.of(), 0, 0, mentions, mentions.size());
         }
 
         Map<UUID, LocalDate> dismissedDueDatesByTaskId = new HashMap<>();
@@ -118,7 +126,29 @@ public class AlertService {
             }
         }
 
-        return new AlertsResponse(myAlerts, teamAlerts, myAlerts.size(), teamAlerts.size());
+        return new AlertsResponse(myAlerts, teamAlerts, myAlerts.size(), teamAlerts.size(), mentions, mentions.size());
+    }
+
+    @Transactional(readOnly = true)
+    public List<MentionAlertDto> getUnreadMentions(UserPrincipal principal) {
+        List<Project> visibleProjects = principal.getRole() == Role.MANAGER
+                ? projectRepository.findByArchivedFalseOrderByUpdatedAtDesc()
+                : projectRepository.findActiveProjectsByMemberId(principal.getId());
+        return loadUnreadMentions(principal, visibleProjects);
+    }
+
+    @Transactional
+    public DismissMentionResponse dismissMention(UUID mentionId, UUID userId) {
+        TaskCommentMention mention = taskCommentMentionRepository.findById(mentionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Mention alert not found: " + mentionId));
+
+        if (!mention.getMentionedUser().getId().equals(userId)) {
+            throw new AccessDeniedException("You can only dismiss your own mention alerts.");
+        }
+
+        mention.setDismissed(true);
+        TaskCommentMention saved = taskCommentMentionRepository.save(mention);
+        return new DismissMentionResponse(saved.getId(), saved.getTask().getId(), saved.isDismissed());
     }
 
     @Transactional
@@ -158,6 +188,41 @@ public class AlertService {
                 task.getTaskKey(),
                 saved.getDismissedForDueDate(),
                 saved.getDismissedAt()
+        );
+    }
+
+    private List<MentionAlertDto> loadUnreadMentions(UserPrincipal principal, List<Project> visibleProjects) {
+        if (visibleProjects.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> visibleProjectIds = visibleProjects.stream()
+                .map(Project::getId)
+                .collect(Collectors.toSet());
+        return taskCommentMentionRepository.findUnreadByMentionedUserIdWithDetails(principal.getId())
+                .stream()
+                .filter(m -> !m.getTask().getProject().isArchived()
+                        && visibleProjectIds.contains(m.getTask().getProject().getId()))
+                .map(this::toMentionAlertDto)
+                .toList();
+    }
+
+    private MentionAlertDto toMentionAlertDto(TaskCommentMention mention) {
+        Task task = mention.getTask();
+        Project project = task.getProject();
+        User author = mention.getComment().getActor();
+        return new MentionAlertDto(
+                mention.getId(),
+                mention.getComment().getId(),
+                task.getId(),
+                task.getTaskKey(),
+                project.getId(),
+                project.getProjectKey(),
+                project.getName(),
+                task.getTitle(),
+                author.getId(),
+                author.getFullName(),
+                mention.getComment().getCommentText(),
+                mention.getCreatedAt()
         );
     }
 

@@ -20,6 +20,7 @@ import com.pulsegrid.repository.ProjectMemberRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskActivityLogRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
@@ -62,6 +63,8 @@ class TaskServiceTest {
     private TaskDependencyRepository taskDependencyRepository;
     @Mock
     private TaskActivityLogRepository taskActivityLogRepository;
+    @Mock
+    private TaskCommentMentionRepository taskCommentMentionRepository;
     @Mock
     private AlertDismissalRepository alertDismissalRepository;
     @Mock

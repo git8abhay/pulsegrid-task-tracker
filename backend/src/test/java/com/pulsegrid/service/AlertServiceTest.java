@@ -15,6 +15,7 @@ import com.pulsegrid.exception.DomainRuleException;
 import com.pulsegrid.repository.AlertDismissalRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
 import com.pulsegrid.security.UserPrincipal;
@@ -47,6 +48,8 @@ class AlertServiceTest {
     private TaskAssigneeRepository taskAssigneeRepository;
     @Mock
     private AlertDismissalRepository alertDismissalRepository;
+    @Mock
+    private TaskCommentMentionRepository taskCommentMentionRepository;
     @Mock
     private UserRepository userRepository;
 

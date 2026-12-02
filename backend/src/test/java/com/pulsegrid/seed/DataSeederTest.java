@@ -8,6 +8,7 @@ import com.pulsegrid.repository.ProjectMemberRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskActivityLogRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
@@ -50,6 +51,8 @@ class DataSeederTest {
     private TaskDependencyRepository taskDependencyRepository;
     @Mock
     private TaskActivityLogRepository taskActivityLogRepository;
+    @Mock
+    private TaskCommentMentionRepository taskCommentMentionRepository;
     @Mock
     private AlertDismissalRepository alertDismissalRepository;
     @Mock
@@ -103,6 +106,7 @@ class DataSeederTest {
         dataSeeder.run();
 
         verify(alertDismissalRepository).deleteAllInBatch();
+        verify(taskCommentMentionRepository).deleteAllInBatch();
         verify(deleteLogsQuery).executeUpdate();
         verify(taskDependencyRepository).deleteAllInBatch();
         verify(taskAssigneeRepository).deleteAllInBatch();

@@ -600,6 +600,83 @@ class RoleAndWorkflowIntegrationTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void commentMentionsAreParsedDeduplicatedExposedInAlertsAndDismissible() throws Exception {
+        String managerToken = login("abhay@pulsegrid.io", "Manager@123");
+        String yashToken = login("yash@pulsegrid.io", "Member@123");
+        String aditiToken = login("aditi@pulsegrid.io", "Member@123");
+
+        Project finCore = projectRepository.findByProjectKeyIgnoreCase("FIN-CORE").orElseThrow();
+        User yash = userRepository.findByEmailIgnoreCase("yash@pulsegrid.io").orElseThrow();
+        User aditi = userRepository.findByEmailIgnoreCase("aditi@pulsegrid.io").orElseThrow();
+        UUID taskId = createTaskAs(managerToken, finCore.getId(), "Mention alert verification");
+
+        // Comment mentions Yash twice (@Full Name + @FirstName), Aditi (@email), author Abhay (excluded),
+        // and Vishu (not a member of FIN-CORE -> excluded)
+        MvcResult commentRes = mockMvc.perform(post("/api/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "commentText": "Please review @Yash Gupta and @aditi@pulsegrid.io; ping @yash @Abhay Chauhan @Vishu Srivastava"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mentions.length()").value(2))
+                .andExpect(jsonPath("$.mentions[0].userId").value(yash.getId().toString()))
+                .andExpect(jsonPath("$.mentions[0].name").value("Yash Gupta"))
+                .andExpect(jsonPath("$.mentions[1].userId").value(aditi.getId().toString()))
+                .andExpect(jsonPath("$.mentions[1].name").value("Aditi Yadav"))
+                .andReturn();
+        UUID commentId = UUID.fromString(readJson(commentRes).get("id").asText());
+
+        // Timeline preserves mentions on the comment entry
+        mockMvc.perform(get("/api/tasks/{taskId}/timeline", taskId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].mentions.length()".formatted(commentId)).value(2));
+
+        // Unread mention appears alongside overdue alerts in GET /api/alerts and GET /api/alerts/mentions
+        MvcResult yashAlerts = mockMvc.perform(get("/api/alerts")
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myAlerts").isArray())
+                .andExpect(jsonPath("$.teamAlerts").isArray())
+                .andExpect(jsonPath("$.mentions[0].taskId").value(taskId.toString()))
+                .andExpect(jsonPath("$.unreadMentionCount").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andReturn();
+
+        String yashMentionId = readJson(yashAlerts).get("mentions").get(0).get("mentionId").asText();
+
+        mockMvc.perform(get("/api/alerts/mentions")
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].mentionId").value(yashMentionId));
+
+        // Another user cannot dismiss Yash's mention
+        mockMvc.perform(post("/api/alerts/mentions/{mentionId}/dismiss", yashMentionId)
+                        .header("Authorization", bearer(aditiToken)))
+                .andExpect(status().isForbidden());
+
+        // Yash dismisses his mention
+        mockMvc.perform(post("/api/alerts/mentions/{mentionId}/dismiss", yashMentionId)
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mentionId").value(yashMentionId))
+                .andExpect(jsonPath("$.dismissed").value(true));
+
+        // Dismissed mention no longer appears in GET /api/alerts/mentions
+        MvcResult afterDismiss = mockMvc.perform(get("/api/alerts/mentions")
+                        .header("Authorization", bearer(yashToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(afterDismiss.getResponse().getContentAsString()).doesNotContain(yashMentionId);
+
+        mockMvc.perform(delete("/api/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(managerToken)))
+                .andExpect(status().isNoContent());
+    }
+
     private String login(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

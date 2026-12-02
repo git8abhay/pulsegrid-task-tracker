@@ -5,13 +5,16 @@ import com.pulsegrid.domain.entity.Task;
 import com.pulsegrid.domain.entity.TaskActivityLog;
 import com.pulsegrid.domain.entity.TaskAssignee;
 import com.pulsegrid.domain.entity.TaskAssigneeId;
+import com.pulsegrid.domain.entity.TaskCommentMention;
 import com.pulsegrid.domain.entity.TaskDependency;
 import com.pulsegrid.domain.entity.User;
+import com.pulsegrid.domain.enums.ActivityEventType;
 import com.pulsegrid.domain.enums.Role;
 import com.pulsegrid.domain.enums.TaskStatus;
 import com.pulsegrid.domain.service.TaskStateMachine;
 import com.pulsegrid.dto.task.CreateTaskRequest;
 import com.pulsegrid.dto.task.TaskActivityLogDto;
+import com.pulsegrid.dto.task.TaskCommentMentionDto;
 import com.pulsegrid.dto.task.TaskDto;
 import com.pulsegrid.dto.task.UpdateTaskRequest;
 import com.pulsegrid.exception.DomainRuleException;
@@ -21,6 +24,7 @@ import com.pulsegrid.repository.ProjectMemberRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskActivityLogRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
@@ -56,6 +60,7 @@ public class TaskService {
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final TaskDependencyRepository taskDependencyRepository;
     private final TaskActivityLogRepository taskActivityLogRepository;
+    private final TaskCommentMentionRepository taskCommentMentionRepository;
     private final AlertDismissalRepository alertDismissalRepository;
     private final UserRepository userRepository;
     private final TaskStateMachine taskStateMachine;
@@ -179,6 +184,7 @@ public class TaskService {
         taskDependencyRepository.deleteAllForTask(taskId);
         taskAssigneeRepository.deleteByIdTaskId(taskId);
         alertDismissalRepository.deleteByTaskId(taskId);
+        taskCommentMentionRepository.deleteByTaskId(taskId);
         entityManager.createQuery("delete from TaskActivityLog l where l.task.id = :taskId")
                 .setParameter("taskId", taskId)
                 .executeUpdate();
@@ -188,9 +194,18 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskActivityLogDto> getTimeline(UUID taskId) {
         findTaskOrThrow(taskId);
+        Map<UUID, List<TaskCommentMentionDto>> mentionsByCommentId = taskCommentMentionRepository
+                .findByTaskIdWithMentionedUser(taskId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        m -> m.getComment().getId(),
+                        Collectors.mapping(TaskCommentMentionDto::from, Collectors.toList())
+                ));
         return taskActivityLogRepository.findByTaskIdOrderByCreatedAtAsc(taskId)
                 .stream()
-                .map(TaskActivityLogDto::from)
+                .map(entry -> entry.getEventType() == ActivityEventType.COMMENT
+                        ? TaskActivityLogDto.from(entry, mentionsByCommentId.getOrDefault(entry.getId(), List.of()))
+                        : TaskActivityLogDto.from(entry))
                 .toList();
     }
 
@@ -198,8 +213,35 @@ public class TaskService {
     public TaskActivityLogDto addComment(UUID taskId, String commentText, UUID actorId) {
         Task task = findTaskOrThrow(taskId);
         User actor = resolveAuthenticatedActor(actorId);
-        TaskActivityLog entry = activityLogger.logComment(task, actor, commentText.trim());
-        return TaskActivityLogDto.from(entry);
+        String trimmedComment = commentText.trim();
+        TaskActivityLog entry = activityLogger.logComment(task, actor, trimmedComment);
+
+        List<TaskCommentMentionDto> mentionDtos = List.of();
+        if (task.getProject() != null && !task.getProject().isArchived()) {
+            List<User> projectMembers = projectMemberRepository.findByProjectIdWithUser(task.getProject().getId())
+                    .stream()
+                    .map(pm -> pm.getUser())
+                    .toList();
+            List<User> mentionedUsers = CommentMentionParser.extractMentionedUsers(
+                    trimmedComment,
+                    projectMembers,
+                    actor.getId()
+            );
+            if (!mentionedUsers.isEmpty()) {
+                List<TaskCommentMention> mentions = mentionedUsers.stream()
+                        .map(mentionedUser -> TaskCommentMention.builder()
+                                .comment(entry)
+                                .task(task)
+                                .mentionedUser(mentionedUser)
+                                .dismissed(false)
+                                .build())
+                        .toList();
+                List<TaskCommentMention> savedMentions = taskCommentMentionRepository.saveAll(mentions);
+                mentionDtos = savedMentions.stream().map(TaskCommentMentionDto::from).toList();
+            }
+        }
+
+        return TaskActivityLogDto.from(entry, mentionDtos);
     }
 
     private void syncAssignees(

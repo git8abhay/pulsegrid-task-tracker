@@ -19,6 +19,7 @@ import com.pulsegrid.repository.ProjectMemberRepository;
 import com.pulsegrid.repository.ProjectRepository;
 import com.pulsegrid.repository.TaskActivityLogRepository;
 import com.pulsegrid.repository.TaskAssigneeRepository;
+import com.pulsegrid.repository.TaskCommentMentionRepository;
 import com.pulsegrid.repository.TaskDependencyRepository;
 import com.pulsegrid.repository.TaskRepository;
 import com.pulsegrid.repository.UserRepository;
@@ -62,6 +63,7 @@ public class DataSeeder implements CommandLineRunner {
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final TaskDependencyRepository taskDependencyRepository;
     private final TaskActivityLogRepository taskActivityLogRepository;
+    private final TaskCommentMentionRepository taskCommentMentionRepository;
     private final AlertDismissalRepository alertDismissalRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
@@ -338,6 +340,7 @@ public class DataSeeder implements CommandLineRunner {
 
     private void resetDemoDataset() {
         alertDismissalRepository.deleteAllInBatch();
+        taskCommentMentionRepository.deleteAllInBatch();
         entityManager.createQuery("delete from TaskActivityLog").executeUpdate();
         taskDependencyRepository.deleteAllInBatch();
         taskAssigneeRepository.deleteAllInBatch();
