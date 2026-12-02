@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   CheckSquare,
   FolderKanban,
+  Keyboard,
   Layers,
   LayoutDashboard,
   ListTodo,
@@ -16,6 +17,7 @@ import { Link, useRouter } from '../../lib/router';
 import type { AlertsResponse } from '../../types/api';
 import { AlertsDrawer } from '../alerts/AlertsDrawer';
 import { RoleBadge, UserAvatar } from '../ui/Badges';
+import { Modal } from '../ui/Modal';
 import { ThemeToggle } from '../ui/ThemeToggle';
 
 interface AppShellProps {
@@ -33,11 +35,14 @@ const NAV_ITEMS = [
 
 export function AppShell({ title, subtitle, children }: AppShellProps) {
   const { user, logout } = useAuth();
-  const { pathname } = useRouter();
+  const { pathname, navigate } = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertsResponse | null>(null);
   const [alertsLoading, setAlertsLoading] = useState(false);
+  const gPendingRef = useRef(false);
+  const gTimerRef = useRef<number | null>(null);
 
   const fetchAlerts = useCallback(async () => {
     setAlertsLoading(true);
@@ -70,15 +75,83 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
   }, [user, fetchAlerts]);
 
   useEffect(() => {
-    if (!mobileNavOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileNavOpen(false);
+    if (!user) return;
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const clearGPending = () => {
+      gPendingRef.current = false;
+      if (gTimerRef.current !== null) {
+        window.clearTimeout(gTimerRef.current);
+        gTimerRef.current = null;
       }
     };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearGPending();
+        if (shortcutsOpen) setShortcutsOpen(false);
+        if (alertsOpen) setAlertsOpen(false);
+        if (mobileNavOpen) setMobileNavOpen(false);
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) {
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        clearGPending();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === '/') {
+        const searchInput = document.querySelector<HTMLInputElement>('[data-search-input="true"]');
+        if (searchInput) {
+          e.preventDefault();
+          clearGPending();
+          searchInput.focus();
+          searchInput.select();
+        }
+        return;
+      }
+
+      const keyLower = e.key.toLowerCase();
+      if (gPendingRef.current) {
+        clearGPending();
+        if (keyLower === 'd') {
+          e.preventDefault();
+          navigate('/dashboard');
+        } else if (keyLower === 'p') {
+          e.preventDefault();
+          navigate('/projects');
+        } else if (keyLower === 't') {
+          e.preventDefault();
+          navigate('/tasks');
+        }
+        return;
+      }
+
+      if (keyLower === 'g') {
+        gPendingRef.current = true;
+        gTimerRef.current = window.setTimeout(() => {
+          gPendingRef.current = false;
+          gTimerRef.current = null;
+        }, 1000);
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileNavOpen]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      clearGPending();
+    };
+  }, [user, navigate, shortcutsOpen, alertsOpen, mobileNavOpen]);
 
   if (!user) {
     return null;
@@ -170,6 +243,16 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
               <RoleBadge role={user.role} />
             </div>
 
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              className="inline-flex items-center justify-center rounded-lg border border-line bg-surface p-1.5 text-ink-secondary shadow-card transition-all duration-150 hover:border-line-strong hover:bg-surface-hover hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent/40"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+            </button>
+
             <ThemeToggle showLabel />
 
             <button
@@ -207,6 +290,42 @@ export function AppShell({ title, subtitle, children }: AppShellProps) {
         userRole={user.role}
         onRefresh={fetchAlerts}
       />
+
+      <Modal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        title="Keyboard Shortcuts"
+        subtitle="Navigate and filter across PulseGrid without leaving your keyboard"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-2.5 text-xs">
+          {[
+            { keys: ['/'], desc: 'Focus search input on the current page' },
+            { keys: ['g', 'd'], desc: 'Go to Dashboard' },
+            { keys: ['g', 'p'], desc: 'Go to Projects' },
+            { keys: ['g', 't'], desc: 'Go to All Tasks' },
+            { keys: ['?'], desc: 'Toggle Keyboard Shortcuts dialog' },
+            { keys: ['Esc'], desc: 'Close open drawer, modal, or alerts panel' },
+          ].map((shortcut) => (
+            <div
+              key={shortcut.desc}
+              className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-subtle/50 px-3 py-2"
+            >
+              <span className="text-ink-secondary">{shortcut.desc}</span>
+              <span className="inline-flex items-center gap-1 shrink-0">
+                {shortcut.keys.map((k, idx) => (
+                  <React.Fragment key={k}>
+                    {idx > 0 && <span className="text-ink-muted text-[10px]">then</span>}
+                    <kbd className="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded border border-line-strong bg-surface font-mono text-[11px] font-semibold text-ink shadow-card">
+                      {k}
+                    </kbd>
+                  </React.Fragment>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }

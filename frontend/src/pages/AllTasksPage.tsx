@@ -3,6 +3,8 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  Bookmark,
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -13,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
@@ -53,6 +56,38 @@ import type {
 } from '../types/api';
 
 const PAGE_SIZE = 20;
+
+interface FilterPreset {
+  projectId: string;
+  status: TaskStatus | '';
+  priority: TaskPriority | '';
+  assigneeId: string;
+  overdueOnly: boolean;
+  search: string;
+}
+
+interface SavedFilterView {
+  id: string;
+  name: string;
+  builtIn?: boolean;
+  filters: FilterPreset;
+}
+
+function getSavedViewsStorageKey(userId: string): string {
+  return `pulsegrid_saved_views_${userId}`;
+}
+
+function loadSavedViews(userId: string | undefined): SavedFilterView[] {
+  if (!userId) return [];
+  try {
+    const raw = localStorage.getItem(getSavedViewsStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export function AllTasksPage() {
   const { user } = useAuth();
@@ -102,6 +137,52 @@ export function AllTasksPage() {
   const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
   const [boardError, setBoardError] = useState<string | null>(null);
   const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
+
+  // Saved Filter Views state
+  const [savedViews, setSavedViews] = useState<SavedFilterView[]>(() => loadSavedViews(user?.id));
+  const [savingViewOpen, setSavingViewOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState('');
+
+  useEffect(() => {
+    setSavedViews(loadSavedViews(user?.id));
+  }, [user?.id]);
+
+  const builtInViews = useMemo<SavedFilterView[]>(
+    () => [
+      {
+        id: 'builtin-my-overdue',
+        name: 'My Overdue',
+        builtIn: true,
+        filters: {
+          projectId: '',
+          status: '',
+          priority: '',
+          assigneeId: user?.id ?? '',
+          overdueOnly: true,
+          search: '',
+        },
+      },
+      {
+        id: 'builtin-high-priority-open',
+        name: 'High Priority Open',
+        builtIn: true,
+        filters: {
+          projectId: '',
+          status: 'IN_PROGRESS',
+          priority: 'HIGH',
+          assigneeId: '',
+          overdueOnly: false,
+          search: '',
+        },
+      },
+    ],
+    [user?.id]
+  );
+
+  const allFilterViews = useMemo(
+    () => [...builtInViews, ...savedViews],
+    [builtInViews, savedViews]
+  );
 
   // Create Task modal state
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
@@ -239,6 +320,65 @@ export function AllTasksPage() {
     setSortBy('updatedAt');
     setSortDir('desc');
     setPage(0);
+  };
+
+  const applyFilterView = (view: SavedFilterView) => {
+    setProjectId(view.filters.projectId);
+    setStatus(view.filters.status);
+    setPriority(view.filters.priority);
+    setAssigneeId(view.filters.assigneeId);
+    setOverdueOnly(view.filters.overdueOnly);
+    setSearchInput(view.filters.search);
+    setDebouncedSearch(view.filters.search.trim());
+    setPage(0);
+  };
+
+  const isViewActive = (view: SavedFilterView) =>
+    projectId === view.filters.projectId &&
+    status === view.filters.status &&
+    priority === view.filters.priority &&
+    assigneeId === view.filters.assigneeId &&
+    overdueOnly === view.filters.overdueOnly &&
+    searchInput.trim() === view.filters.search.trim();
+
+  const handleSaveCurrentView = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newViewName.trim();
+    if (!trimmedName || !user?.id) return;
+
+    const newView: SavedFilterView = {
+      id: `view-${Date.now()}`,
+      name: trimmedName,
+      filters: {
+        projectId,
+        status,
+        priority,
+        assigneeId,
+        overdueOnly,
+        search: searchInput.trim(),
+      },
+    };
+    const nextViews = [...savedViews, newView];
+    setSavedViews(nextViews);
+    try {
+      localStorage.setItem(getSavedViewsStorageKey(user.id), JSON.stringify(nextViews));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setNewViewName('');
+    setSavingViewOpen(false);
+  };
+
+  const handleDeleteSavedView = (viewId: string) => {
+    const nextViews = savedViews.filter((v) => v.id !== viewId);
+    setSavedViews(nextViews);
+    if (user?.id) {
+      try {
+        localStorage.setItem(getSavedViewsStorageKey(user.id), JSON.stringify(nextViews));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
   };
 
   const handleMoveBoardTask = async (task: TaskItem, targetStatus: TaskStatus) => {
@@ -449,9 +589,10 @@ export function AllTasksPage() {
               <Search className="h-3.5 w-3.5 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
+                data-search-input="true"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search by task title or description..."
+                placeholder="Search by task title or description... (press /)"
                 aria-label="Search tasks"
                 className="w-full rounded-lg border border-line bg-surface pl-8 pr-8 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors"
               />
@@ -665,6 +806,99 @@ export function AllTasksPage() {
                 Reset
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setSavingViewOpen((prev) => !prev);
+                setNewViewName('');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-surface-hover hover:border-line-strong transition-colors ml-auto"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5 text-accent" />
+              Save View
+            </button>
+          </div>
+
+          {savingViewOpen && (
+            <form
+              onSubmit={handleSaveCurrentView}
+              className="pt-2 border-t border-line flex items-center gap-2 flex-wrap"
+            >
+              <input
+                type="text"
+                autoFocus
+                required
+                maxLength={40}
+                value={newViewName}
+                onChange={(e) => setNewViewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setSavingViewOpen(false);
+                  }
+                }}
+                placeholder="Name this filter view (e.g. Blocked FIN-CORE)..."
+                aria-label="Filter view name"
+                className="flex-1 min-w-[200px] rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+              />
+              <button
+                type="submit"
+                disabled={!newViewName.trim()}
+                className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-40 transition-colors"
+              >
+                Save Preset
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavingViewOpen(false)}
+                className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface-hover transition-colors"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+
+          {/* Saved Filter View Pills */}
+          <div className="pt-2 border-t border-line flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-medium text-ink-muted mr-1">Views:</span>
+            {allFilterViews.map((view) => {
+              const active = isViewActive(view);
+              return (
+                <div
+                  key={view.id}
+                  className={`inline-flex items-center rounded-full border text-xs transition-colors ${
+                    active
+                      ? 'border-accent-border bg-accent-soft text-accent-text font-medium'
+                      : 'border-line bg-surface-chrome/70 text-ink-secondary hover:text-ink hover:border-line-strong'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => applyFilterView(view)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px]"
+                  >
+                    {view.builtIn ? (
+                      <Sparkles className="h-3 w-3 text-accent shrink-0" />
+                    ) : (
+                      <Bookmark className="h-3 w-3 shrink-0" />
+                    )}
+                    <span>{view.name}</span>
+                  </button>
+                  {!view.builtIn && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSavedView(view.id)}
+                      aria-label={`Delete view ${view.name}`}
+                      title={`Delete ${view.name}`}
+                      className="pr-2 pl-0.5 py-1 text-ink-muted hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
 
