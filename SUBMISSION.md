@@ -8,7 +8,7 @@ PulseGrid is a multi-project delivery tracker built for agency teams. A workspac
 
 - **Frontend (Vercel):** https://frontend-gilt-tau-59.vercel.app
 - **Backend API (Render):** https://pulsegrid-api-r4x1.onrender.com
-- **Demo Video:** https://www.youtube.com/watch?v=QlKL8hokqgk
+- **Demo Video:** https://youtu.be/Z6VJ1uW-NHg or [Drive URL](https://drive.google.com/file/d/1j5IkOkbwSd4Affo57xQ_OfAYpS1K1iF0/view?usp=sharing)
 - **Health Check:** https://pulsegrid-api-r4x1.onrender.com/api/health
 
 *(Note: Render's free web tier sleeps after inactivity, so the first API request after an idle period can take ~30–50s to cold-start.)*
